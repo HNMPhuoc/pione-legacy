@@ -1,0 +1,6 @@
+venv/
+__pycache__/
+3d/
+laptop/
+sql/
+*.html

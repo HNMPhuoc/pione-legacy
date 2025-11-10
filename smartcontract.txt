@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
+
+// Import thư viện chuẩn
+import "@openzeppelin/contracts/token/ERC721/ERC721.sol";
+import "@openzeppelin/contracts/access/Ownable.sol";
+import "@openzeppelin/contracts/utils/Counters.sol";
+
+/**
+ * @title LegacyVaultComplete (All-in-One Contract)
+ * @dev Contract này gộp tất cả dữ liệu.
+ * Cảnh báo: Chi phí gas sẽ RẤT CAO và dữ liệu CÔNG KHAI.
+ */
+contract LegacyVaultComplete is ERC721, Ownable {
+    using Counters for Counters.Counter;
+    // Bộ đếm cho Asset NFT
+    Counters.Counter private _assetTokenIdCounter;
+
+    // --- (Bảng 1, 6) User Profile & AI Avatar ---
+    struct UserProfile {
+        bool isRegistered;
+        string username;
+        string fullName;
+        string avatarUrl;
+        string bio;
+        string customMessage; // Lời nhắn (AI)
+        string personalitySummary; // Tóm tắt tính cách (AI)
+    }
+    mapping(address => UserProfile) public profiles;
+
+    // --- (Bảng 2) Lộ trình Di sản ---
+    struct LegacyItem {
+        string year;
+        string title;
+        string detail;
+        string location;
+    }
+    mapping(address => LegacyItem[]) public legacyTimeline;
+
+    // --- (Bảng 3) Thành tựu ---
+    struct Achievement {
+        string year;
+        string title;
+        string institution;
+        string achievementType;
+        string imageUrl;
+    }
+    mapping(address => Achievement[]) public achievements;
+
+    // --- (Bảng 5) Lộ trình Sức khỏe ---
+    struct HealthRecord {
+        string date;
+        string title;
+        string detail;
+        uint heartRate;
+        string location;
+    }
+    mapping(address => HealthRecord[]) public healthTimeline;
+
+    // --- (Bảng 4) Tài sản Số (ERC-721 NFT) ---
+    enum AssetType { Crypto, Game, Social, Dev }
+
+    struct AssetInfo {
+        string name;
+        uint8 level; // 1-5
+        string account;
+        AssetType assetType;
+        string encryptedCredentialsUrl; // Link bảo mật
+    }
+    mapping(uint256 => AssetInfo) public assetDetails;
+
+    // URL gốc cho metadata của Asset NFT
+    string private _baseTokenURI;
+
+    // --- Hàm Khởi tạo ---
+    constructor(string memory baseURI) 
+        ERC721("Legacy Digital Asset", "LDA") 
+        Ownable(msg.sender)
+    {
+        _baseTokenURI = baseURI;
+    }
+
+    // =========================================================
+    // HÀM GHI DỮ LIỆU ("POST") - (Tốn Rất Nhiều Gas)
+    // =========================================================
+
+    /**
+     * @dev [POST] Đăng ký hoặc cập nhật hồ sơ.
+     * Người gọi (msg.sender) tự cập nhật cho chính mình.
+     */
+    function upsertProfile(
+        string calldata _username,
+        string calldata _fullName,
+        string calldata _avatarUrl,
+        string calldata _bio,
+        string calldata _customMessage,
+        string calldata _personalitySummary
+    ) public {
+        UserProfile storage profile = profiles[msg.sender];
+        profile.isRegistered = true;
+        profile.username = _username;
+        profile.fullName = _fullName;
+        profile.avatarUrl = _avatarUrl;
+        profile.bio = _bio;
+        profile.customMessage = _customMessage;
+        profile.personalitySummary = _personalitySummary;
+    }
+
+    /**
+     * @dev [POST] Thêm 1 cột mốc di sản.
+     */
+    function addLegacyItem(
+        string calldata _year,
+        string calldata _title,
+        string calldata _detail,
+        string calldata _location
+    ) public {
+        require(profiles[msg.sender].isRegistered, "Profile not registered");
+        legacyTimeline[msg.sender].push(
+            LegacyItem(_year, _title, _detail, _location)
+        );
+    }
+
+    /**
+     * @dev [POST] Thêm 1 thành tựu.
+     */
+    function addAchievement(
+        string calldata _year,
+        string calldata _title,
+        string calldata _institution,
+        string calldata _type,
+        string calldata _imageUrl
+    ) public {
+        require(profiles[msg.sender].isRegistered, "Profile not registered");
+        achievements[msg.sender].push(
+            Achievement(_year, _title, _institution, _type, _imageUrl)
+        );
+    }
+
+    /**
+     * @dev [POST] Thêm 1 sự kiện sức khỏe.
+     */
+    function addHealthRecord(
+        string calldata _date,
+        string calldata _title,
+        string calldata _detail,
+        uint _heartRate,
+        string calldata _location
+    ) public {
+        require(profiles[msg.sender].isRegistered, "Profile not registered");
+        healthTimeline[msg.sender].push(
+            HealthRecord(_date, _title, _detail, _heartRate, _location)
+        );
+    }
+
+    // =========================================================
+    // HÀM ĐỌC DỮ LIỆU ("GET") - (Chỉ đọc, không tốn gas)
+    // =========================================================
+
+    /**
+     * @dev [GET] Lấy TOÀN BỘ Lộ trình Di sản của một địa chỉ ví.
+     */
+    function getLegacyTimeline(address user) public view returns (LegacyItem[] memory) {
+        return legacyTimeline[user];
+    }
+
+    /**
+     * @dev [GET] Lấy TOÀN BỘ Thành tựu của một địa chỉ ví.
+     */
+    function getAchievements(address user) public view returns (Achievement[] memory) {
+        return achievements[user];
+    }
+
+    /**
+     * @dev [GET] Lấy TOÀN BỘ Lộ trình Sức khỏe của một địa chỉ ví.
+     */
+    function getHealthTimeline(address user) public view returns (HealthRecord[] memory) {
+        return healthTimeline[user];
+    }
+
+    // =========================================================
+    // HÀM QUẢN LÝ TÀI SẢN NFT (Admin & ERC721)
+    // =========================================================
+
+    /**
+     * @dev [ADMIN POST] Mint một tài sản NFT mới (Chỉ Admin).
+     */
+    function mintAsset(
+        address to,
+        string calldata _name,
+        uint8 _level,
+        string calldata _account,
+        AssetType _assetType,
+        string calldata _encryptedCredentialsUrl
+    ) public onlyOwner { 
+        require(_level >= 1 && _level <= 5, "Level must be 1-5");
+        
+        _assetTokenIdCounter.increment();
+        uint256 newItemId = _assetTokenIdCounter.current();
+
+        _safeMint(to, newItemId);
+        
+        assetDetails[newItemId] = AssetInfo(
+            _name,
+            _level,
+            _account,
+            _assetType,
+            _encryptedCredentialsUrl
+        );
+    }
+    
+    /**
+     * @dev [CHUYỂN NHƯỢNG] - Kế thừa từ ERC721.
+     * Người dùng (chủ sở hữu NFT) tự gọi hàm này từ frontend.
+     * function safeTransferFrom(address from, address to, uint256 tokenId) public;
+     */
+
+    // --- Hàm Tiện ích ---
+
+    function setBaseURI(string memory baseURI) public onlyOwner {
+        _baseTokenURI = baseURI;
+    }
+
+    function _baseURI() internal view override returns (string memory) {
+        return _baseTokenURI;
+    }
+}
