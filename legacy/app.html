@@ -1,0 +1,2904 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vòng Tay Hồi Ức</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+
+    <script src="https://unpkg.com/three@0.139.2/build/three.min.js"></script>
+    <script src="https://unpkg.com/three@0.139.2/examples/js/loaders/GLTFLoader.js"></script>
+    <script src="https://unpkg.com/three@0.139.2/examples/js/controls/OrbitControls.js"></script>
+
+    <style>
+        /* --- CSS Tùy chỉnh (Giữ nguyên từ trước) --- */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* Ẩn thanh cuộn cho webkit */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: #1e293b;
+            /* slate-800 */
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: #334155;
+            /* slate-700 */
+            border-radius: 3px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+            /* slate-600 */
+        }
+
+        #safe-zone-canvas {
+            display: none;
+            /* Hoặc opacity: 0; */
+        }
+
+        /* Lớp active cho sidebar */
+        .sidebar-link {
+            display: flex;
+            align-items: center;
+            padding: 0.75rem 1rem;
+            border-radius: 0.5rem;
+            color: #cbd5e1;
+            /* slate-300 */
+            cursor: pointer;
+            transition: all 0.2s ease-in-out;
+        }
+
+        .sidebar-link:hover {
+            background-color: #334155;
+            /* slate-700 */
+            color: #f1f5f9;
+            /* slate-100 */
+        }
+
+        .sidebar-link.active {
+            background-color: #2563eb;
+            /* blue-600 */
+            color: #ffffff;
+            font-weight: 600;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+
+        /* Input/Textarea tùy chỉnh */
+        input[type="text"],
+        input[type="number"],
+        input[type="password"],
+        input[type="date"],
+        input[type="time"],
+        textarea,
+        select {
+            background-color: #334155;
+            /* slate-700 */
+            border: 1px solid #475569;
+            /* slate-600 */
+            border-radius: 0.375rem;
+            color: #f1f5f9;
+            /* slate-100 */
+            width: 100%;
+            padding: 0.65rem;
+        }
+
+        input:focus,
+        textarea:focus,
+        select:focus {
+            outline: none;
+            border-color: #3b82f6;
+            /* blue-500 */
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.4);
+        }
+
+        /* Timeline Animation */
+        .timeline-item-inner {
+            opacity: 0;
+            transform: translateY(20px);
+            transition: opacity 0.5s ease-out, transform 0.5s ease-out;
+        }
+
+        .timeline-item-inner.is-visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        /* Modal Animation */
+        .modal {
+            visibility: hidden;
+            opacity: 0;
+            transition: visibility 0.2s, opacity 0.2s ease-out;
+        }
+
+        .modal.open {
+            visibility: visible;
+            opacity: 1;
+        }
+
+        .modal .modal-content {
+            transform: scale(0.95);
+            transition: transform 0.2s ease-out;
+        }
+
+        .modal.open .modal-content {
+            transform: scale(1);
+        }
+
+        /* Cảnh báo 3D */
+        .alert-card.active {
+            animation: pulse-danger 1.5s infinite;
+        }
+
+        @keyframes pulse-danger {
+
+            0%,
+            100% {
+                background-color: #7f1d1d;
+                /* red-900 */
+                box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.5);
+                /* red-500 */
+            }
+
+            70% {
+                background-color: #ef4444;
+                /* red-500 */
+                box-shadow: 0 0 0 10px rgba(239, 68, 68, 0);
+            }
+        }
+
+        /* Container 3D */
+        #three-container {
+            width: 100%;
+            height: 65vh;
+            /* 65% của chiều cao viewport */
+            background-color: #0f172a;
+            /* slate-900 */
+            border-radius: 0.75rem;
+            border: 1px solid #334155;
+            /* slate-700 */
+        }
+
+        /* Đảm bảo canvas bên trong 3D container vừa vặn */
+        #three-container canvas {
+            width: 100% !important;
+            height: 100% !important;
+            display: block;
+        }
+    </style>
+</head>
+
+<body class="bg-slate-900 text-slate-200">
+
+    <script type="module">
+        // --- PHẦN FIREBASE (GIỮ NGUYÊN) ---
+        // Ghi chú: Logic này đang chạy song song với logic API (USER_ID_KEY).
+        // Bạn có thể tích hợp chúng sau nếu cần.
+
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Khai báo biến toàn cục bắt buộc
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db, auth;
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            if (firebaseConfig) {
+                try {
+                    const app = initializeApp(firebaseConfig);
+                    auth = getAuth(app);
+                    db = getFirestore(app);
+
+                    setLogLevel('Debug');
+
+                    console.log("Firebase App Initialized with ID:", appId);
+
+                    if (initialAuthToken) {
+                        await signInWithCustomToken(auth, initialAuthToken);
+                        console.log("Signed in with custom token.");
+                    } else {
+                        await signInAnonymously(auth);
+                        console.log("Signed in anonymously.");
+                    }
+
+                    onAuthStateChanged(auth, (user) => {
+                        const userIdDisplay = document.getElementById('user-id-display');
+                        if (user) {
+                            if (userIdDisplay) {
+                                // Cập nhật UID từ Firebase (nếu logic chính chưa cập nhật)
+                                if (!userIdDisplay.textContent.includes('UID:')) {
+                                    userIdDisplay.textContent = `Firebase UID: ${user.uid}`;
+                                }
+                            }
+                        }
+                    });
+                } catch (error) {
+                    console.error("Firebase initialization or authentication failed:", error);
+                }
+            } else {
+                console.warn("Firebase configuration not found. Running in UI-only mode.");
+            }
+        });
+    </script>
+
+    <div id="main-dashboard-wrapper" class="flex h-screen overflow-hidden hidden">
+
+        <aside id="sidebar"
+            class="flex flex-col w-64 bg-slate-800 text-slate-300 transition-all duration-300 ease-in-out transform -translate-x-full md:translate-x-0 absolute md:relative z-40 h-full shadow-lg border-r border-slate-700">
+            <div class="p-4 flex items-center justify-between border-b border-slate-700">
+                <h1 class="text-xl font-bold text-blue-500">Vòng Tay Hồi Ức Project</h1>
+                <button id="close-sidebar-btn" class="text-slate-400 md:hidden p-2 rounded-full hover:bg-slate-700">
+                    <i data-lucide="x"></i>
+                </button>
+            </div>
+
+            <div id="auth-status-container" class="p-4 text-center border-b border-slate-700">
+            </div>
+
+            <nav class="p-4 flex-1 space-y-2 overflow-y-auto">
+                <a class="sidebar-link active" data-section="profile">
+                    <i data-lucide="user" class="w-5 h-5 mr-3"></i>
+                    <span class="font-medium">Hồ Sơ Cá Nhân</span>
+                </a>
+                <a class="sidebar-link" data-section="assets">
+                    <i data-lucide="briefcase" class="w-5 h-5 mr-3"></i>
+                    <span class="font-medium">Tài Sản Số</span>
+                </a>
+                <a class="sidebar-link" data-section="health">
+                    <i data-lucide="heart-pulse" class="w-5 h-5 mr-3"></i>
+                    <span class="font-medium">Lộ Trình Sức Khỏe</span>
+                </a>
+                <a class="sidebar-link" data-section="3d-model">
+                    <i data-lucide="box" class="w-5 h-5 mr-3"></i>
+                    <span class="font-medium">Mô Hình Nhà & Người</span>
+                </a>
+                <a class="sidebar-link" data-section="safe-zone">
+                    <i data-lucide="shield-check" class="w-5 h-5 mr-3"></i>
+                    <span class="font-medium">Safe Zone</span>
+                </a>
+            </nav>
+
+            <div class="p-4 border-t border-slate-700">
+                <p class="text-xs text-slate-500 text-center">© 2025 Dự Án Vòng Tay Hồi Ức</p>
+            </div>
+        </aside>
+
+        <div class="flex-1 flex flex-col overflow-hidden">
+
+            <header
+                class="p-4 bg-slate-800 shadow-md flex items-center justify-between md:hidden border-b border-slate-700">
+                <button id="open-sidebar-btn" class="text-slate-300 p-2 rounded-full hover:bg-slate-700">
+                    <i data-lucide="menu"></i>
+                </button>
+                <h2 class="text-lg font-semibold text-blue-500" id="current-section-title">Hồ Sơ Cá Nhân</h2>
+                <div id="mobile-auth-status">
+                </div>
+            </header>
+
+            <main id="content-container" class="flex-1 overflow-y-auto p-4 md:p-8 bg-slate-900">
+                <div id="loading-indicator" class="text-center p-8 hidden">
+                    <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-400 mx-auto"></div>
+                    <p class="text-sm mt-3 text-blue-400">Đang tải dữ liệu di sản...</p>
+                </div>
+
+                <section id="profile" class="content-section space-y-8 content-section-active">
+                    <h1 class="text-3xl font-extrabold border-b pb-2 border-slate-700 text-blue-500">Hồ Sơ Cá Nhân & Lộ
+                        Trình Di Sản</h1>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+                        <div class="lg:col-span-2 space-y-6">
+                            <div class="bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700">
+                                <div class="flex justify-between items-center mb-4">
+                                    <h2 class="text-2xl font-semibold text-blue-500">Lộ Trình Di Sản</h2>
+                                    <button
+                                        class="add-button bg-blue-600 hover:bg-blue-700 text-white text-sm py-1.5 px-3 rounded-lg flex items-center transition-all duration-200 shadow-md hover:shadow-lg"
+                                        data-form-type="legacy" data-modal-title="Thêm Cột Mốc Di Sản">
+                                        <i data-lucide="plus" class="w-4 h-4 mr-1"></i> Thêm
+                                    </button>
+                                </div>
+                                <div class="max-h-[60vh] overflow-y-auto pr-2">
+                                    <div id="legacy-timeline-container"
+                                        class="relative pl-6 border-l-4 border-blue-500 space-y-8">
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700">
+                                <div class="flex justify-between items-center mb-4">
+                                    <h2 class="text-2xl font-semibold text-amber-500">Thành Tựu & Bằng Cấp</h2>
+                                    <button
+                                        class="add-button bg-amber-500 hover:bg-amber-600 text-white text-sm py-1.5 px-3 rounded-lg flex items-center transition-all duration-200 shadow-md hover:shadow-lg"
+                                        data-form-type="achievement" data-modal-title="Thêm Thành Tựu & Bằng Cấp">
+                                        <i data-lucide="award" class="w-4 h-4 mr-1"></i> Thêm
+                                    </button>
+                                </div>
+                                <div id="achievements-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-1 space-y-6">
+                            <div class="bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700">
+                                <div class="flex justify-between items-center mb-4">
+                                    <h2 class="text-2xl font-semibold text-blue-500">Thông Tin Cơ Bản</h2>
+                                </div>
+
+                                <div class="flex items-center space-x-4 mb-4">
+                                    <div id="user-avatar-container"
+                                            class="w-20 h-20 rounded-full overflow-hidden"> <img src="image.png" alt="User Avatar" class="w-full h-full object-cover">
+                                    </div>
+                                    <div>
+                                        <p id="user-full-name" class="text-xl font-bold text-slate-100">Người Dùng Mặc
+                                            Định</p>
+                                        <p class="text-sm text-slate-400">Địa chỉ ví: 0x41D0x41D...
+                                            <!-- <span
+                                                id="user-wallet-address">Đang tải...</span> -->
+                                            </p>
+                                    </div>
+                                </div>
+                                <div class="mt-4 space-y-2">
+                                    <p class="flex items-center text-slate-300"><i data-lucide="graduation-cap"
+                                            class="w-5 h-5 mr-3 text-amber-500"></i> Bằng cấp: Kỹ sư Phần mềm</p>
+                                    <p class="flex items-center text-slate-300"><i data-lucide="award"
+                                            class="w-5 h-5 mr-3 text-amber-500"></i> Danh hiệu: Học sinh giỏi Quốc gia
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div class="bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700">
+                                <h2 class="text-2xl font-semibold mb-3 text-blue-500">Tiểu Sử / Tóm Tắt</h2>
+                                <p id="user-bio"
+                                    class="text-slate-400 leading-relaxed border-l-4 border-amber-500 pl-4 italic">
+                                    "Ông Hoàng Nguyễn Minh Phước là một nhân vật tiêu biểu cho thế hệ những người con Việt Nam vươn ra thế giới để học hỏi và trở về xây dựng đất nước. Sự nghiệp của ông là một hành trình kết hợp giữa tri thức hàn lâm xuất sắc và ứng dụng công nghệ để giải quyết các vấn đề xã hội, đỉnh cao là dự án nhân văn "Vòng Tay Hồi Ức" dành cho cộng đồng người cao tuổi mắc bệnh Alzheimer."
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="assets" class="content-section space-y-6 hidden">
+                    <h1 class="text-3xl font-extrabold border-b pb-2 border-slate-700 text-blue-500">Kho Tài Sản Số</h1>
+
+                    <div class="flex justify-end mb-4">
+                        <button
+                            class="add-button bg-green-600 hover:bg-green-700 text-white text-sm py-2 px-4 rounded-lg flex items-center shadow-md hover:shadow-lg transition-all duration-200"
+                            data-form-type="asset" data-modal-title="Thêm Tài Sản Số">
+                            <i data-lucide="plus-circle" class="w-5 h-5 mr-2"></i> Thêm Tài Sản
+                        </button>
+                    </div>
+
+                    <div id="assets-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    </div>
+                </section>
+
+                <section id="health" class="content-section space-y-6 hidden">
+                    <h1 class="text-3xl font-extrabold border-b pb-2 border-slate-700 text-blue-500">Lộ Trình Sức Khỏe
+                    </h1>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div
+                            class="bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700 flex items-center justify-between">
+                            <div>
+                                <p class="text-sm text-slate-400">Nhịp Tim Nghỉ</p>
+                                <p class="text-3xl font-bold text-red-500" id="avg-heart-rate">65 <span
+                                        class="text-lg font-normal">bpm</span></p>
+                            </div>
+                            <i data-lucide="activity" class="w-8 h-8 text-red-500 opacity-50"></i>
+                        </div>
+                        <div
+                            class="bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700 flex items-center justify-between">
+                            <div>
+                                <p class="text-sm text-slate-400">Chỉ Số BMI</p>
+                                <p class="text-3xl font-bold text-green-500" id="bmi-display">21.5 <span
+                                        class="text-lg font-normal">kg/m²</span></p>
+                            </div>
+                            <i data-lucide="scale" class="w-8 h-8 text-green-500 opacity-50"></i>
+                        </div>
+                        <div
+                            class="bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700 flex items-center justify-between">
+                            <div>
+                                <p class="text-sm text-slate-400">Chất lượng Giấc Ngủ</p>
+                                <p class="text-3xl font-bold text-amber-500" id="sleep-quality-display">8.2 <span class="text-lg font-normal">/ 10</span></p>                            </div>
+                            <i data-lucide="moon" class="w-8 h-8 text-amber-500 opacity-50"></i>
+                        </div>
+                    </div>
+
+                    <div class="bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700">
+                        <div class="border-b border-slate-700 mb-6">
+                            <nav class="-mb-px flex space-x-8" aria-label="Tabs">
+                                <button id="tab-timeline" onclick="switchHealthTab('timeline')"
+                                    class="py-2 px-1 text-sm font-medium border-b-2 text-red-500 border-red-500 whitespace-nowrap flex items-center">
+                                    <i data-lucide="calendar-check" class="w-5 h-5 mr-2"></i> Dữ Liệu
+                                </button>
+                                <button id="tab-reminder" onclick="switchHealthTab('reminder')"
+                                    class="py-2 px-1 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-red-500 hover:border-red-500 whitespace-nowrap flex items-center transition-colors duration-200">
+                                    <i data-lucide="pill" class="w-5 h-5 mr-2"></i> Nhắc Thuốc
+                                </button>
+                            </nav>
+                        </div>
+
+                        <div id="health-timeline-content" class="health-tab-content space-y-6">
+                            <div class="flex justify-end items-center mb-4">
+                                <button
+                                    class="add-button bg-red-600 hover:bg-red-700 text-white text-sm py-2 px-4 rounded-lg flex items-center shadow-md hover:shadow-lg transition-all duration-200"
+                                    data-form-type="health" data-modal-title="Thêm Dữ Liệu Sức Khỏe">
+                                    <i data-lucide="plus-circle" class="w-5 h-5 mr-2"></i> Thêm Sự Kiện
+                                </button>
+                            </div>
+                            <div id="health-timeline-container"
+                                class="relative pl-6 border-l-4 border-red-500 space-y-8">
+                            </div>
+                        </div>
+
+                        <div id="health-reminder-content" class="health-tab-content space-y-6 hidden">
+                            <div class="flex justify-end items-center mb-4">
+                                <button
+                                    class="add-button bg-red-600 hover:bg-red-700 text-white text-sm py-2 px-4 rounded-lg flex items-center shadow-md hover:shadow-lg transition-all duration-200"
+                                    data-form-type="reminder" data-modal-title="Thêm Lịch Uống Thuốc">
+                                    <i data-lucide="pill" class="w-5 h-5 mr-2"></i> Thêm Lời Nhắc
+                                </button>
+                            </div>
+                            <div id="medication-reminder-container" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            </div>
+                        </div>
+                    </div>
+
+                </section>
+
+                <section id="3d-model" class="content-section space-y-6 hidden">
+                    <h1 class="text-3xl font-extrabold border-b pb-2 border-slate-700 text-blue-500">Giám Sát Mô Hình 3D
+                        (Nhà & Người)</h1>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-5 gap-6">
+
+                        <div class="lg:col-span-1 space-y-4">
+                            <h2 class="text-xl font-bold text-red-500">Cảnh Báo & Sự Kiện</h2>
+
+                            <div class="bg-slate-800 p-4 rounded-xl shadow-lg border border-slate-700 space-y-3 hidden">
+                                <button id="alert-exit-btn"
+                                    class="w-full alert-card bg-red-900/40 p-3 rounded-lg border border-red-800 text-left text-red-300 font-semibold"
+                                    data-alert-type="exit-house">
+                                    <i data-lucide="log-out" class="w-4 h-4 mr-2 inline-block"></i> Kích hoạt Cảnh báo
+                                    Rời Nhà
+                                </button>
+                                <button id="alert-fall-btn"
+                                    class="w-full alert-card bg-red-900/40 p-3 rounded-lg border border-red-800 text-left text-red-300 font-semibold"
+                                    data-alert-type="fall">
+                                    <i data-lucide="alert-triangle" class="w-4 h-4 mr-2 inline-block"></i> Kích hoạt
+                                    Cảnh báo Té Ngã
+                                </button>
+                            </div>
+
+                            <h2 class="text-xl font-bold text-amber-500 pt-4 border-t border-slate-700">Thông Báo Hoạt
+                                Động</h2>
+                            <div id="alert-message-container"
+                                class="bg-slate-800 p-4 rounded-xl shadow-lg border border-slate-700 h-48 overflow-y-auto text-sm text-slate-400 space-y-1">
+                                <p class="text-green-500 font-medium">Hệ thống giám sát đang hoạt động...</p>
+                            </div>
+                        </div>
+
+                        <div
+                            class="lg:col-span-3 bg-slate-800 p-6 md:p-8 rounded-xl shadow-lg border border-slate-700 text-center">
+                            <div id="three-container" class="mx-auto shadow-2xl">
+                                <div id="3d-loading" class="text-center pt-20">
+                                    <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-400 mx-auto">
+                                    </div>
+                                    <p class="text-sm mt-3 text-blue-400">Đang tải mô hình 3D (House & Human)...</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-1 space-y-4">
+                            <h2 class="text-xl font-bold text-green-500">Thông Số Hiện Tại</h2>
+                            <div class="bg-slate-800 p-4 rounded-xl shadow-lg border border-slate-700 space-y-3">
+                                <p class="text-slate-300 font-semibold flex items-center">
+                                    <i data-lucide="target" class="w-5 h-5 mr-2 text-green-500"></i>
+                                    Vị Trí (X, Y, Z)
+                                </p>
+                                <p id="human-position-display" class="font-mono text-lg text-slate-100 pl-4">X: 0.00 |
+                                    Y: 0.00 | Z: 0.00</p>
+                            </div>
+
+                            <div class="bg-slate-800 p-4 rounded-xl shadow-lg border border-slate-700 space-y-3">
+                                <p class="text-slate-300 font-semibold flex items-center">
+                                    <i data-lucide="route" class="w-5 h-5 mr-2 text-amber-500"></i>
+                                    Trạng Thái
+                                </p>
+                                <p id="human-status-display" class="font-medium text-lg text-green-500 pl-4">Trong nhà
+                                    (An toàn)</p>
+                            </div>
+                        </div>
+
+                    </div>
+                </section>
+
+                <section id="safe-zone" class="content-section space-y-6 hidden">
+                    <h1 class="text-3xl font-extrabold border-b pb-2 border-slate-700 text-blue-500">Giám Sát Safe Zone
+                        (Tự Động)</h1>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+                        <div class="lg:col-span-2 bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700">
+                            <h2 class="text-2xl font-semibold text-blue-500 mb-4">Camera Trực Tiếp</h2>
+                            <div id="safe-zone-container"
+                                class="relative w-full h-[60vh] bg-black rounded-lg overflow-hidden border border-slate-700">
+
+                                <video id="safe-zone-video" autoplay muted playsinline
+                                    class="w-full h-full object-cover"></video>
+
+                                <canvas id="safe-zone-canvas" class="absolute top-0 left-0 w-full h-full"></canvas>
+
+                                <div id="safe-zone-status"
+                                    class="absolute top-2 left-2 bg-black/70 text-white text-sm p-2 rounded-md z-10">
+                                    Đang chờ khởi tạo...
+                                </div>
+
+                            </div>
+                        </div>
+
+                        <div class="lg:col-span-1 space-y-6">
+                            <div class="bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700">
+                                <h2 class="text-2xl font-semibold text-amber-500 mb-4">Trạng Thái Giám Sát</h2>
+                                <div id="safe-zone-detection-status" class="text-lg font-medium text-green-500">
+                                    Đang phát hiện người dùng...
+                                </div>
+                            </div>
+
+                            <div class="bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700" style="display: none;">
+                                <h2 class="text-2xl font-semibold text-red-500 mb-4">Phát Hiện Giọng Nói</h2>
+                                <div id="speech-recognition-status"
+                                    class="h-40 overflow-y-auto text-slate-400 border border-slate-700 p-3 rounded-md">
+                                    <p class="italic">Hệ thống đang lắng nghe... (Nói "đau quá" hoặc "té")</p>
+                                    <p id="speech-interim-result" class="text-slate-300"></p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+            </main>
+        </div>
+
+    </div>
+
+    <div id="app-modal"
+        class="modal fixed inset-0 bg-black bg-opacity-70 z-50 opacity-0 flex items-center justify-center p-4">
+        <div id="modal-content-wrapper" class="modal-content bg-slate-800 rounded-xl shadow-2xl w-full max-w-lg">
+            <div class="flex justify-between items-center p-5 border-b border-slate-700">
+                <h3 id="modal-title" class="text-xl font-bold text-blue-500">Tiêu Đề Modal</h3>
+                <button onclick="closeModal()"
+                    class="text-slate-400 hover:text-slate-100 p-1 rounded-full hover:bg-slate-700">
+                    <i data-lucide="x" class="w-6 h-6"></i>
+                </button>
+            </div>
+
+            <div id="modal-body" class="p-6">
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CẤU HÌNH API VÀ USER ID ---
+        const API_BASE_URL = 'http://localhost:8080/api';
+        const USER_ID_KEY = 'legacy_ai_user_id';
+        let CURRENT_USER_ID = '';
+
+        // --- BIẾN TOÀN CỤC CHO TABS SỨC KHỎE ---
+        let currentHealthTab = 'timeline';
+
+        // --- BIẾN TOÀN CỤC CHO DỮ LIỆU ---
+        let globalMedicationReminders = [];
+        let baseHeartRate = 65;
+        let baseBmi = 21.5;
+        let medicationCheckInterval = null;
+        let randomAlertTimeout = null;
+        let healthMetricsInterval = null;
+
+        // --- BIẾN TOÀN CỤC CHO 3D SCENE MỚI ---
+        let scene, camera, renderer, controls;
+        let humanModel;
+        let houseModel;
+        let moveTarget = new THREE.Vector3(0, 0, 0);
+        let isMoving = false;
+        const MOVE_SPEED = 0.005;
+        const HOUSE_BOUNDARIES = {
+            minX: -1.5, maxX: 1.5,
+            minZ: -1.5, maxZ: 1.5
+        };
+        let fallAlertActive = false;
+        let exitAlertActive = false;
+
+        // =================================================================
+        // --- 🌎 BIẾN TOÀN CỤC CHO SAFE ZONE (ĐÃ SỬA) ---
+        // =================================================================
+        let safeZoneStream = null; // Lưu trữ stream (camera/mic)
+        let speechRecognition = null; // Đối tượng nhận diện giọng nói
+        let isSpeechRecognitionRunning = false; // Cờ theo dõi trạng thái
+
+        let audioSocket = null;
+        let mediaRecorder = null;
+        const AUDIO_SOCKET_URL = "ws://localhost:8000/ws/audio-detect"; // Port 8000 theo backend của bạn
+
+        function startAudioAnalysis() {
+            if (audioSocket) return; // Tránh mở trùng
+
+            console.log("[Audio AI] Đang kết nối tới " + AUDIO_SOCKET_URL);
+            audioSocket = new WebSocket(AUDIO_SOCKET_URL);
+
+            audioSocket.onopen = () => {
+                console.log("[Audio AI] ✅ Đã kết nối Socket.");
+                // Bắt đầu ghi âm và gửi sau khi socket mở
+                startMicRecording();
+            };
+
+            audioSocket.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                
+                // Backend trả về: {"event": "danger_sound", "data": {...}}
+                if (data.event === 'danger_sound') {
+                    const label = data.data.label || 'Âm thanh lạ';
+                    const conf = (data.data.confidence * 100).toFixed(0);
+                    console.warn(`[Audio AI] 🔊 PHÁT HIỆN: ${label} (${conf}%)`);
+                    
+                    // --- KÍCH HOẠT LOGIC TỔ HỢP (GIỐNG NHƯ MIC) ---
+                    onDangerousSoundDetected(`${label} (AI: ${conf}%)`);
+                }
+            };
+
+            audioSocket.onerror = (err) => console.error("[Audio AI] Lỗi Socket:", err);
+            audioSocket.onclose = () => console.log("[Audio AI] Đã đóng kết nối.");
+        }
+
+        function startMicRecording() {
+            if (!safeZoneStream) {
+                console.error("[Audio AI] Chưa có quyền Mic. Hãy chạy initSafeZone trước.");
+                return;
+            }
+
+            // Chỉ lấy track Audio từ stream chung
+            const audioStream = new MediaStream(safeZoneStream.getAudioTracks());
+
+            // Ghi âm định dạng WebM (trình duyệt hỗ trợ tốt nhất)
+            try {
+                mediaRecorder = new MediaRecorder(audioStream, { mimeType: 'audio/webm' });
+            } catch (e) {
+                console.error("[Audio AI] Trình duyệt không hỗ trợ audio/webm. Thử mặc định.");
+                mediaRecorder = new MediaRecorder(audioStream);
+            }
+
+            mediaRecorder.ondataavailable = (event) => {
+                if (event.data.size > 0 && audioSocket && audioSocket.readyState === WebSocket.OPEN) {
+                    // Gửi Blob âm thanh trực tiếp qua Socket
+                    audioSocket.send(event.data);
+                }
+            };
+
+            // Cắt file mỗi 2000ms (2 giây) để gửi lên Server
+            mediaRecorder.start(2000); 
+            console.log("[Audio AI] Đang gửi dữ liệu âm thanh (2s/chunk)...");
+        }
+
+        function stopAudioAnalysis() {
+            if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+                mediaRecorder.stop();
+                mediaRecorder = null;
+            }
+            if (audioSocket) {
+                audioSocket.close();
+                audioSocket = null;
+            }
+        }
+
+        /**
+         * Gửi yêu cầu Retrain (Khi ấn nút "Không phải nguy hiểm")
+         */
+        async function reportFalseAlarm() {
+            const url = "http://localhost:8000/api/trigger-training";
+            showTempMessage("Đang gửi báo cáo sai lệch & training lại...", "yellow");
+            
+            try {
+                const response = await fetch(url, { method: "POST" });
+                const json = await response.json();
+                console.log("[Retrain] Kết quả:", json);
+                showTempMessage("Đã gửi dữ liệu học lại thành công!", "green");
+            } catch (error) {
+                console.error("[Retrain] Lỗi:", error);
+                showTempMessage("Lỗi khi gửi yêu cầu training.", "red");
+            }
+        }
+
+        // [SỬA LỖI DETECT SAI]
+        let safeZoneSocket = null;       // Biến lưu trữ kết nối WebSocket
+        let sendFrameInterval = null;    // Biến lưu bộ đếm thời gian gửi frame
+        let humanLostTimer = null;       // Tên mới: Đồng hồ đếm ngược (dùng setTimeout)
+        let isHumanDetected = false;     // Bắt đầu bằng 'false' (SỬA LỖI)
+        const FPS = 1; // Gửi 15 frame/giây (Giảm giật)
+
+        // [SỬA LỖI BÓP MÉO]
+        // Lấy các element. Cần đảm bảo canvas LUÔN ở trong DOM
+        const videoElement = document.getElementById('safe-zone-video');
+        const canvasElement = document.getElementById('safe-zone-canvas'); // BẮT BUỘC có
+        const detectionStatusEl = document.getElementById('safe-zone-detection-status');
+        const REALTIME_STATUS_ENDPOINT = 'https://workflow.emg.edu.vn:5678/webhook/SmartWach-192.180.1.1';
+
+        // *** BIẾN MỚI: THEO DÕI CÁC CẢNH BÁO ĐANG HIỂN THỊ ***
+        let activeAlerts = {
+            'leave': false,
+            'hurt': false
+        };
+
+        /// --- BIẾN TOÀN CỤC CHO PEPILINE té ngã, rời safe zone ---
+        let latestPersonBox = null;       // [x, y, w, h] từ YOLO
+        let latestObjectsList = [];       // Danh sách các vật thể khác từ YOLO
+        let currentRealtimeHeartRate = 0; // Nhịp tim từ API
+        let lastDangerousSoundTime = 0;   // Thời điểm nghe thấy âm thanh va đập cuối cùng
+        let lastDangerousSoundType = "";  // Loại âm thanh (vỡ kính, té, uỵch...)
+
+        // Cấu hình ngưỡng
+        const HEART_RATE_LIMIT = 120;     // Ngưỡng nhịp tim cao
+        const COLLISION_MARGIN = 0.2;     // Tỉ lệ diện tích đè lên nhau (20%)
+        const SOUND_WINDOW_MS = 5000;     // Cửa sổ thời gian hiệu lực của âm thanh (5 giây)
+
+        // =================================================================
+        // --- 🖋️ LOGIC SAFE ZONE (ĐÃ SỬA) ---
+        // =================================================================
+
+        function checkSpatialCondition(personBox, objects) {
+            if (!personBox || objects.length === 0) return false;
+
+            const [px, py, pw, ph] = personBox; // Person: x, y, width, height
+
+            for (let objBox of objects) {
+                const [ox, oy, ow, oh] = objBox; // Object
+
+                // 1. Kiểm tra va chạm (Intersection - Đè lên nhau)
+                // Logic: 2 hình chữ nhật giao nhau
+                const x_overlap = Math.max(0, Math.min(px + pw, ox + ow) - Math.max(px, ox));
+                const y_overlap = Math.max(0, Math.min(py + ph, oy + oh) - Math.max(py, oy));
+                const overlapArea = x_overlap * y_overlap;
+                const personArea = pw * ph;
+
+                // Nếu diện tích đè lên nhau > 20% diện tích người (hoặc vật) -> Coi là "Sát/Đè"
+                const isOverlapping = (overlapArea > (personArea * COLLISION_MARGIN));
+
+                // 2. Kiểm tra chiều cao (User thấp hơn vật)
+                // Lưu ý: ph là chiều cao (height). Nếu người ngã (nằm), ph sẽ nhỏ hơn tủ/bàn (đứng).
+                const isLowerHeight = (ph < oh); 
+                
+                // Log để debug
+                if (isOverlapping) {
+                    console.log(`[Spatial] Đè lên vật! PersonH: ${ph.toFixed(0)}, ObjH: ${oh.toFixed(0)} -> Lower? ${isLowerHeight}`);
+                }
+
+                if (isOverlapping && isLowerHeight) {
+                    return true; // Thỏa mãn cả 2 điều kiện
+                }
+            }
+            return false;
+        }
+        /**
+         * [ĐÃ NÂNG CẤP]
+         * Khởi tạo Safe Zone (Bật Camera, Mic, bắt đầu phát hiện)
+         */
+        async function initSafeZone() {
+            const statusElement = document.getElementById('safe-zone-status');
+
+            if (!videoElement || !statusElement || !canvasElement) {
+                console.error("Thiếu element video/canvas/status của Safe Zone");
+                return;
+            }
+            if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                statusElement.textContent = "Lỗi: Trình duyệt không hỗ trợ MediaDevices.";
+                showTempMessage("Lỗi: Trình duyệt của bạn không hỗ trợ truy cập camera/mic.", 'red');
+                return;
+            }
+
+            try {
+                statusElement.textContent = "Đang xin quyền truy cập Camera & Mic...";
+                // Yêu cầu video 640x480 (Tỉ lệ 4:3)
+                safeZoneStream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: 480, height: 360 },
+                    audio: true
+                });
+
+                videoElement.srcObject = safeZoneStream;
+                videoElement.play();
+
+                // [SỬA LỖI BÓP MÉO]
+                // Đặt kích thước LOGIC của canvas = kích thước THẬT của video
+                videoElement.onloadedmetadata = () => {
+                    canvasElement.width = videoElement.videoWidth;   // -> 640
+                    canvasElement.height = videoElement.videoHeight; // -> 480
+                    console.log(`[SafeZone] Đặt canvas logic: ${canvasElement.width}x${canvasElement.height}`);
+                };
+
+                statusElement.textContent = "Camera & Mic đã bật. Đang kết nối server...";
+
+                // 1. Bắt đầu nhận diện giọng nói (Giữ nguyên)
+                startSpeechRecognition();
+
+                startAudioAnalysis();
+
+                // 2. Bắt đầu kết nối WebSocket (Logic thật)
+                connectWebSocket();
+
+                // 3. [SỬA LỖI DETECT SAI]
+                // Bắt đầu đồng hồ đếm ngược. Sẽ báo động sau 5s nếu không thấy ai.
+                resetHumanLostTimer();
+
+            } catch (err) {
+                console.error("Lỗi khi bật Safe Zone:", err);
+                statusElement.textContent = `Lỗi: Không thể truy cập Camera/Mic. (${err.message})`;
+                showTempMessage("Lỗi: Bạn đã từ chối quyền truy cập Camera/Mic.", 'red');
+            }
+        }
+
+        /**
+         * [ĐÃ NÂNG CẤP]
+         * Dừng Safe Zone (Tắt Camera, Mic, Socket, Timers)
+         */
+        function stopSafeZone() {
+            console.log("[SafeZone] Đang dừng...");
+
+            // 1. Tắt Camera & Mic
+            if (safeZoneStream) {
+                safeZoneStream.getTracks().forEach(track => track.stop());
+                safeZoneStream = null;
+            }
+
+            // 2. Dừng nhận diện giọng nói
+            if (speechRecognition && isSpeechRecognitionRunning) {
+                speechRecognition.stop();
+                isSpeechRecognitionRunning = false;
+            }
+            stopAudioAnalysis();
+
+            // 3. Dừng kết nối WebSocket
+            if (safeZoneSocket) {
+                safeZoneSocket.close();
+                safeZoneSocket = null;
+            }
+
+            // 4. Dừng gửi frame
+            if (sendFrameInterval) {
+                clearInterval(sendFrameInterval);
+                sendFrameInterval = null;
+            }
+
+            // 5. [SỬA LỖI DETECT SAI] Dừng đồng hồ đếm ngược
+            if (humanLostTimer) {
+                clearTimeout(humanLostTimer); // Dùng clearTimeout
+                humanLostTimer = null;
+            }
+
+            // 6. Reset UI
+            const statusElement = document.getElementById('safe-zone-status');
+            if (statusElement) statusElement.textContent = "Đã tắt giám sát.";
+            if (detectionStatusEl) {
+                detectionStatusEl.textContent = "Đã tắt";
+                detectionStatusEl.classList.remove('text-red-500', 'text-green-500');
+            }
+
+            // [BỎ VẼ] Xóa canvas
+            if (canvasElement) {
+                const ctx = canvasElement.getContext('2d');
+                ctx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            }
+        }
+
+        // =================================================================
+        // --- 📹 LOGIC WEBSOCKET (ĐÃ SỬA) ---
+        // =================================================================
+
+        /**
+         * [ĐÃ NÂNG CẤP] Kết nối tới Backend WebSocket
+         */
+        function connectWebSocket() {
+            // Đảm bảo bạn đang chạy server Python ở port 8001
+            safeZoneSocket = new WebSocket("ws://localhost:8001/ws/track");
+
+            safeZoneSocket.onopen = () => {
+                console.log("[SafeZone] ✅ Đã kết nối WebSocket.");
+
+                // Bắt đầu gửi frame (sau khi kết nối thành công)
+                sendFrameInterval = setInterval(sendSafeZoneFrame, 1000 / FPS);
+            };
+
+            /**
+             * [ĐÃ NÂNG CẤP] Xử lý khi nhận được tin nhắn (JSON) từ Backend
+             */
+            safeZoneSocket.onmessage = (event) => {
+                // const detections = JSON.parse(event.data);
+
+                // // [SỬA LỖI VẼ XẤU]
+                // // Đã xóa bỏ hàm drawDetections(detections);
+
+                // // [SỬA LỖI DETECT SAI]
+                // // Kiểm tra xem có 'person' nào trong mảng trả về không
+                // const isHumanNow = detections.some(det => det.label === 'person');
+
+                // if (isHumanNow) {
+                //     // ---- THẤY NGƯỜI ----
+
+                //     // 1. Reset đồng hồ đếm ngược về 5 giây
+                //     resetHumanLostTimer();
+
+                //     // 2. Cập nhật UI (chỉ khi trạng thái thay đổi)
+                //     if (!isHumanDetected) {
+                //         console.log("[SafeZone] Phát hiện thấy người.");
+                //         isHumanDetected = true;
+
+                //         if (detectionStatusEl) {
+                //             detectionStatusEl.textContent = "Đang phát hiện người dùng...";
+                //             detectionStatusEl.classList.remove('text-red-500');
+                //             detectionStatusEl.classList.add('text-green-500');
+                //         }
+                //     }
+                // } else {
+                //     // ---- KHÔNG THẤY NGƯỜI (trong frame này) ----
+                //     // Không làm gì cả. Cứ để đồng hồ tiếp tục đếm.
+                //     // Nếu 5s trôi qua mà không có frame 'person' nào,
+                //     // hàm onHumanLost() sẽ tự động được gọi.
+                // }
+                const detections = JSON.parse(event.data);
+                latestPersonBox = null;
+                latestObjectsList = [];
+
+                detections.forEach(det => {
+                    if (det.label === 'person') {
+                        latestPersonBox = det.box; // [x,y,w,h]
+                    } else {
+                        latestObjectsList.push(det.box);
+                    }
+                });
+                
+                // SAU KHI CÓ DỮ LIỆU MỚI NHẤT -> GỌI HÀM KIỂM TRA TỔ HỢP NGAY
+                runComplexSafeZoneCheck();
+            };
+
+            safeZoneSocket.onclose = () => {
+                console.log("[SafeZone] ❌ Đã ngắt kết nối WebSocket.");
+                if (detectionStatusEl) {
+                    detectionStatusEl.textContent = "Mất kết nối server!";
+                    detectionStatusEl.classList.add('text-red-500');
+                }
+                stopSafeZone(); // Dọn dẹp
+            };
+
+            safeZoneSocket.onerror = (err) => {
+                console.error("[SafeZone] Lỗi WebSocket:", err);
+                if (detectionStatusEl) {
+                    detectionStatusEl.textContent = "Lỗi kết nối server!";
+                    detectionStatusEl.classList.add('text-red-500');
+                }
+            };
+        }
+
+        function onDangerousSoundDetected(soundType) {
+            console.log(`[Sound] Phát hiện âm thanh: ${soundType}`);
+            
+            // Lưu thời điểm phát hiện
+            lastDangerousSoundTime = Date.now();
+            lastDangerousSoundType = soundType;
+
+            // GỌI HÀM KIỂM TRA TỔ HỢP NGAY
+            runComplexSafeZoneCheck();
+        }
+        /**
+         * Gửi 1 frame qua WebSocket (Vẫn CẦN hàm này)
+         */
+        function sendSafeZoneFrame() {
+            // [SỬA LỖI BÓP MÉO]
+            // Hàm này giờ sẽ gửi 1 ảnh 640x480 chuẩn, không bị méo
+            if (safeZoneSocket && safeZoneSocket.readyState === WebSocket.OPEN && canvasElement) {
+                const ctx = canvasElement.getContext('2d');
+                // Vẽ video (640x480) vào canvas (640x480)
+                ctx.drawImage(videoElement, 0, 0, canvasElement.width, canvasElement.height);
+
+                // Gửi ảnh 50% chất lượng
+                const data = canvasElement.toDataURL('image/jpeg', 0.4);
+                safeZoneSocket.send(data);
+            }
+        }
+
+        /**
+         * [SỬA LỖI VẼ XẤU]
+         * Hàm này đã bị vô hiệu hóa (bạn có thể XÓA nó đi)
+         */
+        function drawDetections(detections) {
+            // ĐÃ BỎ VẼ
+            // const ctx = canvasElement.getContext('2d');
+            // ctx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            // ...
+        }
+
+        // =================================================================
+        // --- ⏰ LOGIC HẸN GIỜ (SỬA LỖI DETECT SAI) ---
+        // =================================================================
+
+        /**
+         * [MỚI - SỬA LỖI]
+         * Được gọi khi 5 giây trôi qua mà KHÔNG thấy người.
+         */
+        function onHumanLost() {
+            console.warn("[SafeZone] Không thấy người trong 5 giây. Kích hoạt cảnh báo.");
+            isHumanDetected = false;
+
+            // Cập nhật UI sang ĐỎ
+            if (detectionStatusEl) {
+                detectionStatusEl.textContent = "CẢNH BÁO: Không phát hiện người!";
+                detectionStatusEl.classList.remove('text-green-500');
+                detectionStatusEl.classList.add('text-red-500');
+            }
+
+            // Kích hoạt cảnh báo 'leave' (Hàm này của bạn)
+            handleSafeZoneAlert('leave');
+        }
+
+        /**
+         * [MỚI - SỬA LỖI]
+         * Reset đồng hồ đếm ngược 5 giây.
+         */
+        function resetHumanLostTimer() {
+            // Xóa đồng hồ cũ (nếu có)
+            if (humanLostTimer) {
+                clearTimeout(humanLostTimer);
+            }
+
+            // Đặt 1 đồng hồ MỚI. Nó sẽ gọi onHumanLost sau 5 giây
+            humanLostTimer = setTimeout(onHumanLost, 5000); // 5 giây
+        }
+
+
+        // =================================================================
+        // --- 🎤 LOGIC GIỌNG NÓI & 🚨 CẢNH BÁO (GIỮ NGUYÊN) ---
+        // =================================================================
+
+        /**
+         * Bắt đầu nhận diện giọng nói (Speech-to-Text)
+         */
+        function startSpeechRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                document.getElementById('speech-recognition-status').textContent = "Lỗi: Trình duyệt không hỗ trợ Speech Recognition.";
+                return;
+            }
+
+            speechRecognition = new SpeechRecognition();
+            speechRecognition.continuous = true; // Lắng nghe liên tục
+            speechRecognition.interimResults = true; // Nhận kết quả tạm thời
+            speechRecognition.lang = 'vi-VN'; // Ngôn ngữ Tiếng Việt
+
+            speechRecognition.onresult = handleSpeechResult;
+
+            speechRecognition.onerror = (event) => {
+                console.error("Lỗi Speech Recognition:", event.error);
+                if (event.error !== 'no-speech' && event.error !== 'aborted') {
+                    if (isSpeechRecognitionRunning) speechRecognition.start();
+                }
+            };
+
+            speechRecognition.onend = () => {
+                console.log("Speech recognition ended. Restarting...");
+                if (isSpeechRecognitionRunning) {
+                    setTimeout(() => speechRecognition.start(), 100);
+                }
+            };
+
+            speechRecognition.start();
+            isSpeechRecognitionRunning = true;
+            console.log("Speech Recognition Started.");
+        }
+
+        /**
+         * Xử lý kết quả nhận diện giọng nói
+         */
+        function handleSpeechResult(event) {
+            let interimTranscript = '';
+            let finalTranscript = '';
+
+            for (let i = event.resultIndex; i < event.results.length; ++i) {
+                const transcript = event.results[i][0].transcript.toLowerCase();
+                if (event.results[i].isFinal) {
+                    finalTranscript += transcript;
+                } else {
+                    interimTranscript += transcript;
+                }
+            }
+
+            document.getElementById('speech-interim-result').textContent = interimTranscript;
+
+            if (finalTranscript) {
+                console.log("Final Transcript:", finalTranscript);
+
+                if (finalTranscript.includes('đau quá') || finalTranscript.includes('cứu') || finalTranscript.includes('huhu') || finalTranscript.includes('đau') || finalTranscript.includes('')) {
+                    onDangerousSoundDetected('tiếng té ngã');
+                    // handleSafeZoneAlert('hurt');
+                }
+            }
+        }
+
+        function runComplexSafeZoneCheck() {
+            // 1. Kiểm tra YOLO: Có người không?
+            if (!latestPersonBox) {
+                // Không có người thì không check tiếp
+                return;
+            }
+
+            // 2. Kiểm tra Nhịp tim: Có > 120 không?
+            if (currentRealtimeHeartRate <= HEART_RATE_LIMIT) {
+                // Tim bình thường -> Bỏ qua (Dù có té mà tim không đập nhanh thì coi như chưa nguy kịch theo logic này)
+                return; 
+            }
+            console.log(`[Check] Nhịp tim cao: ${currentRealtimeHeartRate} bpm. Checking Sound...`);
+
+            // 3. Kiểm tra Âm thanh: Có âm thanh nguy hiểm trong 5 giây gần đây không?
+            const timeSinceSound = Date.now() - lastDangerousSoundTime;
+            const isSoundActive = (timeSinceSound < SOUND_WINDOW_MS); // Chỉ tính nếu âm thanh vừa xảy ra
+            
+            if (!isSoundActive) {
+                // Tim cao nhưng im lặng -> Bỏ qua
+                return;
+            }
+            console.log(`[Check] Có âm thanh nguy hiểm: ${lastDangerousSoundType}. Checking Spatial...`);
+
+            // 4. Kiểm tra Vị trí (Thuật toán): Đè lên vật + Thấp hơn vật?
+            const isPositionDangerous = checkSpatialCondition(latestPersonBox, latestObjectsList);
+
+            if (isPositionDangerous) {
+                console.log(">>> ĐIỀU KIỆN THỎA MÃN: NGƯỜI + TIM CAO + TIẾNG ĐỘNG + VỊ TRÍ XẤU <<<");
+                
+                // 5. Trigger Báo Động
+                handleSafeZoneAlert('hurt');
+            } else {
+                console.log("[Check] Vị trí an toàn (Không đè hoặc cao hơn vật).");
+            }
+        }
+
+        /**
+         * Xử lý Cảnh báo Safe Zone (Ngăn chặn trùng lặp và Gọi Webhook)
+         */
+        function handleSafeZoneAlert(type) {
+            if (activeAlerts[type]) {
+                console.log(`[Alert Debounce] Cảnh báo '${type}' đã hoạt động. Bỏ qua.`);
+                return;
+            }
+
+            activeAlerts[type] = true;
+
+            let title, message, color, apiUrl, alertIdToClear;
+            alertIdToClear = type;
+
+            if (type === 'leave') {
+                title = 'Cảnh Báo Rời Vị Trí';
+                message = 'Hệ thống không phát hiện người dùng trong Safe Zone. Một cảnh báo đã được gửi đi.';
+                color = 'red';
+                apiUrl = 'https://workflow.emg.edu.vn:5678/webhook/leave';
+            } else if (type === 'hurt') {
+                title = 'Cảnh Báo Khẩn Cấp (Té/Đau)';
+                message = 'Hệ thống phát hiện âm thanh tín hiệu khẩn cấp. Một cảnh báo đã được gửi đi.';
+                color = 'red';
+                apiUrl = 'https://workflow.emg.edu.vn:5678/webhook/hurt';
+            } else {
+                activeAlerts[type] = false;
+                return;
+            }
+
+            // Hiển thị Popup (Hàm này của bạn)
+            showStackingAlert(title, message, color, alertIdToClear);
+
+            // Gọi Webhook (Hàm này của bạn)
+            triggerSafeZoneWebhook(apiUrl, type);
+        }
+
+        /**
+         * Gọi Webhook (Fire-and-Forget)
+         */
+        async function triggerSafeZoneWebhook(url, type) {
+            const payload = {
+                type: type,
+                timestamp: new Date().toISOString(),
+                user_id: CURRENT_USER_ID
+            };
+
+            console.log(`[Webhook Fire-Forget] Đang gọi: ${url}`, payload);
+
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                    mode: 'cors'
+                });
+
+                if (!response.ok) {
+                    console.error(`[Webhook] Gọi thất bại: ${response.status}`);
+                } else {
+                    console.log('[Webhook] Gọi thành công.');
+                }
+            } catch (error) {
+                console.error('[Webhook] Gọi thất bại (lỗi mạng):', error);
+            }
+        }
+
+        // =================================================================
+        // --- 🌳 LOGIC 3D SCENE (Giữ nguyên từ trước) ---
+        // =================================================================
+
+        /**
+        * Khởi tạo scene Three.js
+        */
+        function initThreeScene() {
+            const container = document.getElementById('three-container');
+
+            if (!container || container.clientWidth <= 0 || container.clientHeight <= 0) {
+                console.warn("Container 3D chưa sẵn sàng hoặc kích thước không hợp lệ. Thử lại sau giây lát...");
+                return; // Thoát nếu kích thước = 0
+            }
+
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+            console.log(`[initThreeScene] Kích thước container: ${width}x${height}`);
+
+            // 1. Scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0f172a); // Slate 900
+
+            // 2. Camera
+            const aspectRatio = width / height;
+            if (isNaN(aspectRatio) || !isFinite(aspectRatio) || aspectRatio <= 0) {
+                console.error("[initThreeScene] Tỷ lệ khung hình không hợp lệ:", aspectRatio);
+                return; // Thoát nếu tỷ lệ không hợp lệ
+            }
+            camera = new THREE.PerspectiveCamera(75, aspectRatio, 0.1, 1000);
+            camera.position.set(5, 5, 5);
+
+            // 3. Renderer (Thêm try-catch)
+            try {
+                renderer = new THREE.WebGLRenderer({ antialias: true });
+                renderer.setSize(width, height); // Đặt kích thước ban đầu
+                renderer.shadowMap.enabled = true;
+                container.innerHTML = ''; // Xóa loading SAU KHI lấy kích thước
+                container.appendChild(renderer.domElement);
+            } catch (error) {
+                console.error("Lỗi khởi tạo WebGLRenderer:", error);
+                container.innerHTML = '<p class="text-red-500 p-4">Không thể khởi tạo môi trường 3D. Trình duyệt của bạn có thể không hỗ trợ WebGL.</p>';
+                return; // Dừng nếu renderer lỗi
+            }
+
+            // 4. Controls
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.screenSpacePanning = false;
+            controls.minDistance = 3;
+            controls.maxDistance = 15;
+            controls.target.set(0, 1, 0);
+
+            // 5. Lighting
+            const ambientLight = new THREE.AmbientLight(0xeeeeee, 1.5);
+            scene.add(ambientLight);
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 1);
+            directionalLight.position.set(5, 10, 5);
+            directionalLight.castShadow = true;
+            scene.add(directionalLight);
+
+            // 6. Tải Mô hình
+            loadModels();
+
+            // 7. Resizing Listener
+            window.addEventListener('resize', onWindowResize, false);
+
+            // 8. Bắt đầu vòng lặp render
+            animate();
+
+            // Cập nhật kích thước cuối cùng
+            camera.aspect = width / height;
+            camera.updateProjectionMatrix();
+            renderer.setSize(width, height);
+            console.log("[initThreeScene] Đã gọi cập nhật kích thước cuối cùng.");
+        }
+
+        function onWindowResize() {
+            const container = document.getElementById('three-container');
+            if (container && renderer && camera) { // Thêm kiểm tra renderer/camera
+                const width = container.clientWidth;
+                const height = container.clientHeight;
+                camera.aspect = width / height;
+                camera.updateProjectionMatrix();
+                renderer.setSize(width, height);
+            }
+        }
+
+        /**
+        * Tải các file GLB (house.glb và human.glb)
+        */
+        function loadModels() {
+            const loader = new THREE.GLTFLoader();
+
+            // Tải House Model
+            loader.load('house.glb', (gltf) => {
+                houseModel = gltf.scene;
+
+                const box = new THREE.Box3().setFromObject(houseModel);
+                const center = new THREE.Vector3();
+                box.getCenter(center);
+
+                houseModel.position.x += (houseModel.position.x - center.x);
+                houseModel.position.z += (houseModel.position.z - center.z);
+                houseModel.position.y += (houseModel.position.y - box.min.y);
+
+                houseModel.scale.set(2, 2, 2);
+
+                houseModel.traverse((node) => {
+                    if (node.isMesh) {
+                        node.receiveShadow = true;
+                        node.castShadow = true;
+                    }
+                });
+                scene.add(houseModel);
+                console.log("House Model Loaded and Centered.");
+
+                if (humanModel) {
+                    // startHumanMovement();
+                }
+            }, undefined, (error) => {
+                console.error('Lỗi tải house.glb:', error);
+                document.getElementById('3d-loading').textContent = 'Lỗi tải mô hình nhà. Vui lòng kiểm tra file house.glb.';
+            });
+
+            // Tải Human Model
+            loader.load('human.glb', (gltf) => {
+                humanModel = gltf.scene;
+
+                humanModel.scale.set(3, 3, 3);
+                humanModel.position.set(0, 1.7, 0); // Vị trí Y đã điều chỉnh
+                humanModel.traverse((node) => {
+                    if (node.isMesh) {
+                        node.castShadow = true;
+                    }
+                });
+                scene.add(humanModel);
+                console.log("Human Model Loaded.");
+
+                if (houseModel) {
+                    // startHumanMovement();
+                }
+            }, undefined, (error) => {
+                console.error('Lỗi tải human.glb:', error);
+                document.getElementById('3d-loading').textContent = 'Lỗi tải mô hình người. Vui lòng kiểm tra file human.glb.';
+            });
+        }
+
+                // Biến toàn cục mới
+        let dataFetchIntervalId = null; 
+        const FETCH_INTERVAL = 1000; // Gọi API mỗi 1 giây (hoặc dùng WebSockets)
+
+        /**
+         * Hàm LẤY VỊ TRÍ, SỨC KHỎE VÀ TRẠNG THÁI CẢNH BÁO TỪ API
+         */
+
+        // function updateHealthDisplay(heartRate, bmi) {
+        //     const heartRateEl = document.getElementById('avg-heart-rate');
+        //     const bmiEl = document.getElementById('bmi-display');
+            
+        //     // Lưu ý: Đảm bảo có element #bmi-display trong HTML của bạn
+            
+        //     // Cập nhật nhịp tim
+        //     if (heartRateEl && heartRate) {
+        //         heartRateEl.innerHTML = `${heartRate} <span class="text-lg font-normal">bpm</span>`;
+        //     }
+            
+        //     // Cập nhật BMI
+        //     if (bmiEl && bmi) {
+        //         bmiEl.innerHTML = `${bmi.toFixed(1)} <span class="text-lg font-normal">kg/m²</span>`;
+        //     }
+        // }
+        function updateHealthDisplay(heartRate, bmi, sleepScore) {
+            const heartRateEl = document.getElementById('avg-heart-rate');
+            const bmiEl = document.getElementById('bmi-display');
+            
+            // Đảm bảo thẻ Chất lượng Giấc Ngủ có ID để cập nhật (Bước 3)
+            const sleepEl = document.getElementById('sleep-quality-display'); 
+            
+            // 1. Cập nhật Nhịp tim
+            if (heartRateEl && heartRate) {
+                heartRateEl.innerHTML = `${heartRate} <span class="text-lg font-normal">bpm</span>`;
+            }
+            
+            // 2. Cập nhật BMI
+            if (bmiEl && bmi) {
+                bmiEl.innerHTML = `${bmi.toFixed(1)} <span class="text-lg font-normal">kg/m²</span>`;
+            }
+
+            // 3. Cập nhật Chất lượng Giấc ngủ
+            // Đảm bảo sleepScore là số hợp lệ
+            if (sleepEl && sleepScore !== undefined && sleepScore !== null) { 
+                sleepEl.innerHTML = `${parseFloat(sleepScore).toFixed(1)} <span class="text-lg font-normal">/ 10</span>`;
+            }
+        }
+        async function fetchRealtimeStatus() {
+            try {
+                
+                // Gọi API đã xây dựng
+                const response = await fetch(REALTIME_STATUS_ENDPOINT);
+                if (!response.ok) throw new Error('Failed to fetch status');
+                
+                const data = await response.json();
+                currentRealtimeHeartRate = data.heartRate; // Cập nhật biến toàn cục
+                // 1. Cập nhật vị trí mô hình 3D
+                if (humanModel && data.position) {
+                    // Không cần tính toán hướng/tốc độ. API trả về vị trí MỚI
+                    // Chỉ cần cập nhật position và xoay (nếu cần)
+                    const oldPosition = humanModel.position.clone();
+                    const newPosition = new THREE.Vector3(data.position.x, data.position.y, data.position.z);
+                    
+                    // Cập nhật vị trí
+                    humanModel.position.copy(newPosition);
+                    
+                    // Cập nhật hướng xoay (quay về hướng di chuyển mới)
+                    const direction = newPosition.clone().sub(oldPosition);
+                    if (direction.lengthSq() > 0.0001) { // Chỉ xoay nếu có di chuyển
+                        humanModel.rotation.y = Math.atan2(direction.x, direction.z);
+                    }
+                    
+                    updatePositionDisplay(humanModel.position);
+                    
+                    // Xử lý sự kiện gần cửa (vẫn giữ logic này ở frontend nếu cần)
+                    const doorPosition = new THREE.Vector3(HOUSE_BOUNDARIES.maxX, 0, 0);
+                    if (humanModel.position.distanceTo(doorPosition) < 0.5) {
+                        // Không tự động mở cửa, chỉ log
+                        logActivity("Người dùng đang đến gần cửa chính."); 
+                    }
+                }
+
+                // 2. Cập nhật chỉ số sức khỏe
+                if (data.heartRate || data.bmi || data.sleepScore) {
+                    updateHealthDisplay(data.heartRate, data.bmi, data.sleepScore); // <--- ĐÃ THÊM sleepScore
+                }
+
+                // 3. Xử lý CẢNH BÁO
+                if (data.isFalling && !fallAlertActive) {
+                    activateAlert('fall', 'API'); // Kích hoạt cảnh báo té ngã
+                }
+                if (data.isOutside && !exitAlertActive) {
+                    activateAlert('exit-house', 'API'); // Kích hoạt cảnh báo rời nhà
+                }
+
+            } catch (error) {
+                console.error("[API Error] Lỗi khi lấy dữ liệu thời gian thực:", error.message);
+            }
+        }
+
+        /**
+        * Hàm di chuyển mô hình người ngẫu nhiên trong giới hạn nhà
+        */
+        // function startHumanMovement() {
+        //     if (!humanModel || !houseModel) return;
+
+        //     function setRandomTarget() {
+        //         moveTarget.x = THREE.MathUtils.randFloat(HOUSE_BOUNDARIES.minX, HOUSE_BOUNDARIES.maxX);
+        //         moveTarget.y = humanModel.position.y;
+        //         moveTarget.z = THREE.MathUtils.randFloat(HOUSE_BOUNDARIES.minZ, HOUSE_BOUNDARIES.maxZ);
+        //         isMoving = true;
+
+        //         const direction = moveTarget.clone().sub(humanModel.position);
+        //         direction.y = 0;
+        //         humanModel.rotation.y = Math.atan2(direction.x, direction.z);
+
+        //         console.log(`[3D] New target set: (${moveTarget.x.toFixed(2)}, ${moveTarget.z.toFixed(2)})`);
+        //     }
+
+        //     if (!isMoving) {
+        //         setRandomTarget();
+        //     }
+
+        //     setInterval(() => {
+        //         if (!isMoving && !fallAlertActive && !exitAlertActive) {
+        //             setRandomTarget();
+        //         }
+        //     }, 5000); // Mỗi 5 giây đặt target mới
+        // }
+
+        /**
+         * Hàm BẮT ĐẦU Vòng lặp Lấy Dữ liệu Thực tế (API Polling)
+         */
+        function startHumanMovement() {
+            if (!humanModel || !houseModel) return;
+            
+            // Xóa vòng lặp cũ (nếu có)
+            if (dataFetchIntervalId) clearInterval(dataFetchIntervalId);
+
+            // Lấy dữ liệu lần đầu ngay
+            fetchRealtimeStatus(); 
+            
+            // Thiết lập vòng lặp định kỳ (Polling)
+            dataFetchIntervalId = setInterval(fetchRealtimeStatus, FETCH_INTERVAL); 
+            
+            console.log("[3D] Đã khởi động/khởi chạy lại chế độ Real-time qua API Polling.");
+        }
+
+        /**
+        * Vòng lặp render chính
+        */
+        // function animate() {
+        //     // Dừng vòng lặp nếu renderer đã bị hủy (khi logout)
+        //     if (!renderer) return;
+
+        //     requestAnimationFrame(animate);
+
+        //     controls.update();
+
+        //     if (humanModel && isMoving && !fallAlertActive && !exitAlertActive) {
+        //         const distance = humanModel.position.distanceTo(moveTarget);
+
+        //         if (distance > 0.1) {
+        //             const direction = moveTarget.clone().sub(humanModel.position).normalize();
+        //             humanModel.position.add(direction.multiplyScalar(MOVE_SPEED));
+
+        //             updatePositionDisplay(humanModel.position);
+
+        //             const doorPosition = new THREE.Vector3(HOUSE_BOUNDARIES.maxX, 0, 0);
+        //             if (humanModel.position.distanceTo(doorPosition) < 0.5) {
+        //                 logActivity("Người dùng đang đến gần cửa chính. Mở cửa...");
+        //             }
+
+        //         } else {
+        //             isMoving = false;
+        //             logActivity(`Đã đến vị trí: X: ${humanModel.position.x.toFixed(2)}, Z: ${humanModel.position.z.toFixed(2)}`);
+        //         }
+        //     }
+
+        //     renderer.render(scene, camera);
+        // }
+
+        function animate() {
+            if (!renderer) return;
+
+            requestAnimationFrame(animate);
+            controls.update();
+
+            // *** ĐÃ LOẠI BỎ LOGIC DI CHUYỂN NGẪU NHIÊN/MÔ PHỎNG ***
+            // Vị trí đã được cập nhật bởi fetchRealtimeStatus trong vòng lặp riêng.
+
+            // Giữ lại phần render
+            renderer.render(scene, camera); 
+        }
+
+        // --- LOGIC UI 3D ---
+
+        function updatePositionDisplay(position) {
+            const display = document.getElementById('human-position-display');
+            if (display) {
+                display.innerHTML = `
+                    X: ${position.x.toFixed(2)} | 
+                    Y: ${position.y.toFixed(2)} | 
+                    Z: ${position.z.toFixed(2)}
+                `;
+            }
+        }
+
+        function logActivity(message, type = 'info') {
+            const container = document.getElementById('alert-message-container');
+            if (!container) return;
+
+            const color = type === 'alert' ? 'text-red-400 font-bold' :
+                type === 'success' ? 'text-green-500' : 'text-slate-400';
+            const timestamp = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+            const newLog = document.createElement('p');
+            newLog.className = color;
+            newLog.textContent = `[${timestamp}] ${message}`;
+
+            if (container.firstChild) {
+                container.insertBefore(newLog, container.firstChild);
+            } else {
+                container.appendChild(newLog);
+            }
+
+            while (container.children.length > 20) {
+                container.removeChild(container.lastChild);
+            }
+        }
+
+
+        // =================================================================
+        // --- 🚨 LOGIC CẢNH BÁO (3D & THUỐC & SAFE ZONE) ---
+        // =================================================================
+
+        /**
+        * MỚI: (ĐÃ NÂNG CẤP) Hiển thị Popup Cảnh Báo (Có thể xếp chồng)
+        * @param {string} title - Tiêu đề của popup
+        * @param {string} message - Nội dung thông báo
+        * @param {string} color - 'red', 'amber', 'blue' (màu tiêu đề)
+        * @param {string|null} alertIdToClear - ID của alert để clear khi đóng (VD: 'fall', 'exit-house', 'leave', 'hurt')
+        */
+/**
+        * MỚI: (ĐÃ NÂNG CẤP) Hiển thị Popup Cảnh Báo + Nút False Alarm Retrain
+        */
+        function showStackingAlert(title, message, color = 'blue', alertIdToClear = null) {
+            const newId = 'alert-popup-' + Date.now();
+            const overlay = document.createElement('div');
+            overlay.id = newId;
+            overlay.className = 'modal open fixed inset-0 bg-black bg-opacity-70 z-[100] flex items-center justify-center p-4';
+
+            let titleColor = 'text-blue-500';
+            let iconName = 'info';
+            if (color === 'red') {
+                titleColor = 'text-red-500';
+                iconName = 'alert-triangle';
+            }
+            if (color === 'amber') {
+                titleColor = 'text-amber-500';
+                iconName = 'bell';
+            }
+
+            // Logic đóng popup
+            const closeLogic = `
+                const alertId = '${alertIdToClear}';
+                if (alertId) {
+                    if (activeAlerts.hasOwnProperty(alertId)) {
+                        activeAlerts[alertId] = false;
+                    } else if (alertId === 'fall' || alertId === 'exit-house') {
+                        clearAlert(alertId);
+                    }
+                }
+                document.getElementById('${newId}').remove();
+            `;
+            const closeLogicOnClick = `(function() { ${closeLogic} })()`;
+
+            // Logic nút False Alarm (Đóng popup + Gọi API Retrain)
+            const falseAlarmLogic = `
+                (function() { 
+                    reportFalseAlarm(); // Gọi hàm training
+                    ${closeLogic}       // Sau đó đóng popup luôn
+                })()
+            `;
+
+            // Chỉ hiển thị nút "Không phải nguy hiểm" nếu là cảnh báo Đỏ (Nguy hiểm)
+            let extraButtonHTML = '';
+            if (color === 'red') {
+                extraButtonHTML = `
+                    <button onclick="${falseAlarmLogic}" class="bg-slate-600 hover:bg-slate-500 text-slate-200 font-medium py-2 px-4 rounded-lg mr-3 transition shadow-md border border-slate-500">
+                        <i data-lucide="x-circle" class="w-4 h-4 inline mr-1"></i> Không phải nguy hiểm
+                    </button>
+                `;
+            }
+
+            const contentHTML = `
+                <div class="modal-content bg-slate-800 rounded-xl shadow-2xl w-full max-w-lg" style="pointer-events: auto;">
+                    <div class="flex justify-between items-center p-5 border-b border-slate-700">
+                        <h3 class="text-xl font-bold ${titleColor} flex items-center">
+                            <i data-lucide="${iconName}" class="w-6 h-6 mr-3"></i>
+                            ${title}
+                        </h3>
+                        <button onclick="${closeLogicOnClick}" class="text-slate-400 hover:text-slate-100 p-1 rounded-full hover:bg-slate-700">
+                            <i data-lucide="x" class="w-6 h-6"></i>
+                        </button>
+                    </div>
+                    <div class="p-6">
+                        <p class="text-slate-300 text-lg leading-relaxed">${message}</p>
+                        
+                        <div class="flex justify-end pt-6 mt-4 border-t border-slate-700">
+                            ${extraButtonHTML}
+                            <button onclick="${closeLogicOnClick}" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-6 rounded-lg transition shadow-md">
+                                Đã Hiểu (Đóng)
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `;
+
+            overlay.innerHTML = contentHTML;
+
+            overlay.addEventListener('click', function (e) {
+                if (e.target === overlay) {
+                    eval(closeLogic);
+                }
+            });
+
+            document.body.appendChild(overlay);
+            lucide.createIcons();
+        }
+
+        /**
+        * MỚI: Thiết lập vòng lặp kích hoạt cảnh báo ngẫu nhiên (cho 3D)
+        */
+        function scheduleRandomSystemAlert() {
+            const randomTime = Math.random() * 240000; // 0-4 phút
+
+            console.log(`[3D Alert System] Lên lịch cảnh báo tiếp theo sau ${(randomTime / 1000).toFixed(1)} giây.`);
+
+            randomAlertTimeout = setTimeout(() => {
+                console.log("[3D Alert System] Kích hoạt cảnh báo ngẫu nhiên...");
+
+                const alertOptions = ['fall', 'exit-house'];
+                const choice = alertOptions[Math.floor(Math.random() * alertOptions.length)];
+
+                if (choice === 'fall') {
+                    if (!fallAlertActive) {
+                        console.log("[3D Alert System] Đã chọn: TÉ NGÃ");
+                        activateAlert('fall');
+                    }
+                } else if (choice === 'exit-house') {
+                    if (!exitAlertActive) {
+                        console.log("[3D Alert System] Đã chọn: RỜI NHÀ");
+                        activateAlert('exit-house');
+                    }
+                }
+
+                // Lên lịch cho lần lặp tiếp theo
+                scheduleRandomSystemAlert();
+
+            }, randomTime);
+        }
+
+        /**
+        * MỚI: Cập nhật chỉ số sức khỏe giả lập realtime
+        */
+        function updateRealtimeHealthMetrics() {
+            const heartRateEl = document.getElementById('avg-heart-rate');
+            const bmiEl = document.getElementById('bmi-display');
+
+            if (!heartRateEl || !bmiEl) return;
+
+            const heartFluctuation = Math.floor(Math.random() * 4) - 2;
+            const newHeartRate = baseHeartRate + heartFluctuation;
+            heartRateEl.innerHTML = `${newHeartRate} <span class="text-lg font-normal">bpm</span>`;
+
+            const bmiFluctuation = (Math.random() * 0.4) - 0.2;
+            const newBmi = (baseBmi + bmiFluctuation).toFixed(1);
+            bmiEl.innerHTML = `${newBmi} <span class="text-lg font-normal">kg/m²</span>`;
+        }
+
+        /** Khởi động các tiến trình nền (Thuốc, 3D) */
+        // function startBackgroundProcesses() {
+        //     console.log("Bắt đầu các tiến trình ngầm (Thuốc, Cảnh báo 3D, Chỉ số)...");
+
+        //     if (medicationCheckInterval) clearInterval(medicationCheckInterval);
+        //     if (randomAlertTimeout) clearTimeout(randomAlertTimeout);
+        //     if (healthMetricsInterval) clearInterval(healthMetricsInterval);
+
+        //     // 1. Kiểm tra thuốc (1 phút/lần)
+        //     checkMedicationReminders();
+        //     medicationCheckInterval = setInterval(checkMedicationReminders, 60000);
+
+        //     // 2. Cảnh báo 3D (Tự lặp lại)
+        //     scheduleRandomSystemAlert();
+
+        //     // 3. Chỉ số sức khỏe (5 giây/lần)
+        //     healthMetricsInterval = setInterval(updateRealtimeHealthMetrics, 5000);
+        // }
+        // function startBackgroundProcesses() {
+        //     console.log("Bắt đầu các tiến trình ngầm (Thuốc, Vị trí 3D)...");
+
+        //     if (medicationCheckInterval) clearInterval(medicationCheckInterval);
+        //     // [ĐÃ SỬA LỖI 1]: XÓA randomAlertTimeout VÀ healthMetricsInterval vì chúng dùng cho giả lập
+        //     if (randomAlertTimeout) clearTimeout(randomAlertTimeout); // Xóa timer cảnh báo ngẫu nhiên
+        //     if (healthMetricsInterval) clearInterval(healthMetricsInterval); // Xóa timer chỉ số sức khỏe ngẫu nhiên
+
+        //     // 1. Kiểm tra thuốc (1 phút/lần)
+        //     checkMedicationReminders();
+        //     medicationCheckInterval = setInterval(checkMedicationReminders, 60000);
+
+        //     // 2. Vị trí 3D (Gọi API Polling)
+        //     if (humanModel && houseModel) {
+        //         startHumanMovement(); 
+        //     }
+            
+        //     // [ĐÃ SỬA LỖI 2]: XÓA LỜI GỌI GIẢ LẬP:
+        //     // scheduleRandomSystemAlert(); // XÓA: Cảnh báo 3D phải đến từ API/IoT
+        //     // healthMetricsInterval = setInterval(updateRealtimeHealthMetrics, 5000); // XÓA: Chỉ số sức khỏe lấy từ API
+        // }
+        
+        // TRONG HÀM startBackgroundProcesses:
+        function startBackgroundProcesses() {
+            console.log("Bắt đầu các tiến trình ngầm (Thuốc, Vị trí 3D, Chỉ số Real-time)...");
+
+            if (medicationCheckInterval) clearInterval(medicationCheckInterval);
+            if (randomAlertTimeout) clearTimeout(randomAlertTimeout); 
+            if (healthMetricsInterval) clearInterval(healthMetricsInterval); 
+
+            // 1. Kiểm tra thuốc (1 phút/lần)
+            checkMedicationReminders();
+            medicationCheckInterval = setInterval(checkMedicationReminders, 60000);
+
+            // [QUAN TRỌNG]: KHỞI ĐỘNG VÒNG LẶP REAL-TIME NGAY BÂY GIỜ
+            // và gán nó cho dataFetchIntervalId
+            
+            // Xóa vòng lặp cũ (nếu có)
+            if (dataFetchIntervalId) clearInterval(dataFetchIntervalId);
+            
+            // Khởi động Real-time Polling (Chạy lần đầu và sau đó chạy định kỳ)
+            // fetchRealtimeStatus(); note dòng này để k chạy ai liên tục 
+            // dataFetchIntervalId = setInterval(fetchRealtimeStatus, FETCH_INTERVAL); note dòng này để k chạy ai liên tục 
+            console.log("[System] Đã khởi động Polling Real-time cho Vị trí & Sức khỏe.");
+
+            // [LOẠI BỎ] Lời gọi startHumanMovement() ở đây.
+        }
+        /** Kích hoạt Cảnh báo (3D) */
+        function activateAlert(type) {
+            const statusDisplay = document.getElementById('human-status-display');
+            const button = document.getElementById(`alert-${type === 'fall' ? 'fall' : 'exit'}-btn`);
+
+            if (type === 'fall') {
+                fallAlertActive = true;
+                isMoving = false;
+
+                statusDisplay.textContent = 'ĐÃ TÉ NGÃ (Khẩn cấp)!';
+                statusDisplay.classList.remove('text-green-500');
+                statusDisplay.classList.add('text-red-500', 'font-extrabold');
+
+                if (humanModel) {
+                    humanModel.rotation.z = Math.PI / 2; // Nghiêng 90 độ
+                }
+
+                logActivity("CẢNH BÁO KHẨN CẤP: Đã phát hiện té ngã!", 'alert');
+                if (button) button.classList.add('active');
+
+                showStackingAlert(
+                    "Cảnh Báo Té Ngã (3D)!",
+                    "Hệ thống giám sát 3D phát hiện một cú va đập mạnh, nghi ngờ người dùng đã té ngã. Vui lòng kiểm tra ngay.",
+                    'red',
+                    'fall' // ID để clear
+                );
+
+            } else if (type === 'exit-house') {
+                exitAlertActive = true;
+
+                if (humanModel) {
+                    humanModel.position.set(HOUSE_BOUNDARIES.maxX + 0.5, humanModel.position.y, humanModel.position.z);
+                    updatePositionDisplay(humanModel.position);
+                }
+
+                statusDisplay.textContent = 'Đang ngoài nhà (Cần kiểm tra)';
+                statusDisplay.classList.remove('text-green-500');
+                statusDisplay.classList.add('text-amber-500');
+
+                logActivity("CẢNH BÁO: Người dùng sắp rời khỏi phạm vi an toàn của nhà!", 'alert');
+                if (button) button.classList.add('active');
+
+                showStackingAlert(
+                    "Cảnh Báo Rời Nhà (3D)!",
+                    "Người dùng 3D đã di chuyển ra khỏi khu vực an toàn của ngôi nhà. Hệ thống đang theo dõi, nhưng cần xác nhận của người giám hộ.",
+                    'red',
+                    'exit-house' // ID để clear
+                );
+            }
+        }
+
+        /** Xóa Cảnh báo (3D) */
+        function clearAlert(type) {
+            const statusDisplay = document.getElementById('human-status-display');
+            const button = document.getElementById(`alert-${type === 'fall' ? 'fall' : 'exit'}-btn`);
+
+            if (type === 'fall') {
+                fallAlertActive = false;
+                if (humanModel) {
+                    humanModel.rotation.z = 0;
+                }
+            } else if (type === 'exit-house') {
+                exitAlertActive = false;
+                if (humanModel) {
+                    humanModel.position.set(0, humanModel.position.y, 0);
+                    updatePositionDisplay(humanModel.position);
+                }
+            }
+
+            if (button) button.classList.remove('active');
+
+            if (!fallAlertActive && !exitAlertActive) {
+                statusDisplay.textContent = 'Trong nhà (An toàn)';
+                statusDisplay.classList.remove('text-red-500', 'text-amber-500', 'font-extrabold');
+                statusDisplay.classList.add('text-green-500');
+                logActivity("Trạng thái an toàn 3D đã được khôi phục.", 'success');
+            }
+        }
+
+        // Event Listener cho các nút 3D (dù đã bị ẩn)
+        document.addEventListener('DOMContentLoaded', () => {
+            const fallBtn = document.getElementById('alert-fall-btn');
+            const exitBtn = document.getElementById('alert-exit-btn');
+
+            if (fallBtn) {
+                fallBtn.addEventListener('click', () => {
+                    if (fallAlertActive) clearAlert('fall');
+                    else activateAlert('fall');
+                });
+            }
+            if (exitBtn) {
+                exitBtn.addEventListener('click', () => {
+                    if (exitAlertActive) clearAlert('exit-house');
+                    else activateAlert('exit-house');
+                });
+            }
+        });
+
+
+        // =================================================================
+        // --- 📡 LOGIC API CHUNG & AUTH ---
+        // =================================================================
+
+        async function fetchApiData(endpoint, method = 'GET', data = null) {
+            if (!CURRENT_USER_ID && endpoint !== '/auth/register' && endpoint !== '/auth/login') {
+                showTempMessage("Vui lòng đăng nhập để thực hiện thao tác này.", 'red');
+                throw new Error("Người dùng chưa đăng nhập.");
+            }
+
+            console.log(`[API Call] Đang gọi: ${method} ${API_BASE_URL}${endpoint}`);
+
+            const headers = {
+                'Content-Type': 'application/json',
+                'X-User-ID': CURRENT_USER_ID
+            };
+
+            const config = {
+                method: method,
+                headers: headers,
+                body: data ? JSON.stringify(data) : null
+            };
+
+            try {
+                const response = await fetch(`${API_BASE_URL}${endpoint}`, config);
+                const json = await response.json();
+
+                if (!response.ok) {
+                    const detail = json.detail || "Lỗi không xác định từ Server";
+                    if (response.status === 401 || response.status === 403) {
+                        handleLogout();
+                    }
+                    throw new Error(`[Lỗi ${response.status}] ${detail}`);
+                }
+
+                console.log(`[API Thành Công] ${endpoint}:`, json);
+                return json;
+
+            } catch (error) {
+                console.error(`[LỖI CẢNH BÁO] Gọi API ${endpoint} thất bại:`, error);
+                throw error;
+            }
+        }
+
+        // --- AUTH UI RENDERER ---
+        function renderAuthStatus(isLoggedIn, data = {}) {
+            const container = document.getElementById('auth-status-container');
+            const mobileContainer = document.getElementById('mobile-auth-status');
+            const initial = data.full_name ? data.full_name.charAt(0).toUpperCase() : 'U';
+
+            if (isLoggedIn) {
+                // Logged In View (Sidebar)
+                container.innerHTML = `
+                    <div class="w-16 h-16 rounded-full bg-blue-600 flex items-center justify-center mx-auto mb-2 text-xl font-semibold text-white">${initial}</div>
+                    <p id="user-full-name-sidebar" class="text-sm font-medium text-slate-100">${data.full_name || 'Người dùng đã đăng nhập'}</p>
+                    <p id="user-id-display" class="text-xs text-slate-400 truncate mt-1">UID: ${CURRENT_USER_ID.substring(0, 8)}...</p>
+                    <button onclick="handleLogout()" class="mt-2 text-xs text-red-500 hover:text-red-700 font-medium">Đăng Xuất</button>
+                `;
+                // Logged In View (Mobile)
+                mobileContainer.innerHTML = `
+                    <div class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-sm font-semibold text-white">${initial}</div>
+                `;
+
+            } else {
+                // Logged Out View (Sidebar)
+                container.innerHTML = `
+                    <i data-lucide="lock" class="w-12 h-12 text-blue-400 mx-auto mb-3"></i>
+                    <p class="text-sm text-slate-400 mb-3">Bạn chưa đăng nhập.</p>
+                    <button onclick="openModal('Đăng Nhập/Đăng Ký', generateAuthFormHTML('login'), false)" class="bg-blue-600 hover:bg-blue-700 text-white text-sm py-1.5 px-3 rounded-lg flex items-center justify-center mx-auto transition-all duration-200">
+                        <i data-lucide="log-in" class="w-4 h-4 mr-1"></i> Đăng Nhập
+                    </button>
+                `;
+                // Logged Out View (Mobile)
+                mobileContainer.innerHTML = `
+                    <button onclick="openModal('Đăng Nhập/Đăng Ký', generateAuthFormHTML('login'), false)" class="text-blue-500 p-2 rounded-full hover:bg-slate-700">
+                        <i data-lucide="log-in" class="w-5 h-5"></i>
+                    </button>
+                `;
+
+            }
+            lucide.createIcons();
+        }
+
+        // --- HÀM LOGOUT ---
+        window.handleLogout = function () {
+            CURRENT_USER_ID = '';
+            localStorage.removeItem(USER_ID_KEY); // Xóa session
+            showTempMessage('Đã đăng xuất thành công.', 'green');
+
+            // ẨN DASHBOARD
+            document.getElementById('main-dashboard-wrapper').classList.add('hidden');
+
+            // HIỂN THỊ MODAL LOGIN BẮT BUỘC
+            openModal('Đăng Nhập/Đăng Ký', generateAuthFormHTML('login'), false);
+
+            // DỪNG TẤT CẢ CÁC TIẾN TRÌNH NỀN
+            if (medicationCheckInterval) clearInterval(medicationCheckInterval);
+            if (randomAlertTimeout) clearTimeout(randomAlertTimeout);
+            if (healthMetricsInterval) clearInterval(healthMetricsInterval);
+            if (humanDetectionInterval) clearInterval(humanDetectionInterval); // Dừng Safe Zone
+            stopSafeZone(); // Tắt camera
+
+            medicationCheckInterval = null;
+            randomAlertTimeout = null;
+            healthMetricsInterval = null;
+            humanDetectionInterval = null;
+            remindedToday = {};
+            activeAlerts = { 'leave': false, 'hurt': false }; // Reset
+
+            // Dọn dẹp trạng thái UI
+            renderAuthStatus(false);
+
+            document.getElementById('legacy-timeline-container').innerHTML = '';
+            document.getElementById('achievements-container').innerHTML = '';
+            document.getElementById('assets-container').innerHTML = '';
+            document.getElementById('health-timeline-container').innerHTML = '';
+            document.getElementById('user-full-name').textContent = 'Người Dùng Mặc Định';
+            document.getElementById('user-wallet-address').textContent = 'N/A';
+            document.getElementById('user-bio').textContent = 'Vui lòng đăng nhập để xem dữ liệu.';
+
+            // Xóa scene 3D
+            if (renderer) {
+                renderer.dispose();
+                renderer = null;
+                scene = null;
+                camera = null;
+                controls = null;
+                humanModel = null;
+                houseModel = null;
+                document.getElementById('three-container').innerHTML = `
+                     <div id="3d-loading" class="text-center pt-20">
+                         <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-400 mx-auto"></div>
+                         <p class="text-sm mt-3 text-blue-400">Đang tải mô hình 3D (House & Human)...</p>
+                     </div>`;
+            }
+
+            lucide.createIcons();
+        };
+
+        // --- HÀM TẠO FORM AUTH ---
+        function generateAuthFormHTML(mode) {
+            const isLogin = mode === 'login';
+            const title = isLogin ? 'Đăng Nhập' : 'Đăng Ký Tài Khoản';
+            const switchMode = isLogin ? 'register' : 'login';
+            const switchText = isLogin ? 'Chưa có tài khoản? Đăng ký ngay.' : 'Đã có tài khoản? Đăng nhập.';
+
+            let html = `<form id="auth-form" data-mode="${mode}" onsubmit="handleAuthSubmission(event)">
+                <h4 class="text-xl font-bold text-slate-100 mb-4">${title}</h4>`;
+
+            if (!isLogin) {
+                html += `<div class="mb-4">
+                    <label class="block text-sm font-medium mb-1 text-slate-300">Họ và Tên:</label>
+                    <input type="text" name="full_name" placeholder="Tên đầy đủ của bạn" required class="w-full p-2">
+                </div>`;
+            }
+
+            html += `<div class="mb-4">
+                <label class="block text-sm font-medium mb-1 text-slate-300">Địa chỉ Ví (Username):</label>
+                <input type="text" name="username" placeholder="Địa chỉ Ví Blockchain hoặc Username" required class="w-full p-2">
+            </div>
+            <div class="mb-6">
+                <label class="block text-sm font-medium mb-1 text-slate-300">Private Key (Mật khẩu):</label>
+                <input type="password" name="private_key" placeholder="Private Key hoặc Mật khẩu" required class="w-full p-2">
+            </div>
+
+            <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 rounded-lg transition shadow-md">${title}</button>
+            
+            <button type="button" onclick="openModal('${isLogin ? 'Đăng Ký/Đăng Nhập' : 'Đăng Ký/Đăng Nhập'}', generateAuthFormHTML('${switchMode}'), false)" class="mt-4 w-full text-sm text-blue-400 hover:text-blue-300 transition">
+                ${switchText}
+            </button>
+            </form>`;
+            return html;
+        }
+
+        // --- HÀM XỬ LÝ AUTH ---
+        window.handleAuthSubmission = async function (event) {
+            event.preventDefault();
+            const form = event.target;
+            const mode = form.getAttribute('data-mode');
+
+            const formData = new FormData(form);
+            const data = Object.fromEntries(formData.entries());
+
+            const endpoint = mode === 'login' ? '/auth/login' : '/auth/register';
+
+            showTempMessage(`Đang xử lý ${mode === 'login' ? 'đăng nhập' : 'đăng ký'}...`, 'yellow');
+
+            try {
+                const response = await fetchApiData(endpoint, 'POST', data);
+
+                if (response.success) {
+                    closeModal(true); // Ép đóng modal login
+                    const userId = response.id || response.user_id;
+
+                    if (userId) {
+                        CURRENT_USER_ID = userId;
+                        localStorage.setItem(USER_ID_KEY, userId); // LƯU SESSION
+                        showTempMessage(`${mode === 'login' ? 'Đăng nhập' : 'Đăng ký'} thành công! Đang tải dữ liệu...`, 'green');
+
+                        // HIỂN THỊ DASHBOARD
+                        document.getElementById('main-dashboard-wrapper').classList.remove('hidden');
+
+                        await loadData();
+
+                    } else {
+                        showTempMessage("Lỗi: Server không trả về User ID.", 'red');
+                    }
+                } else {
+                    showTempMessage(`Thất bại: ${response.detail || 'Lỗi không xác định.'}`, 'red');
+                }
+            } catch (error) {
+                showTempMessage(`Lỗi kết nối hoặc xác thực: ${error.message}`, 'red');
+            }
+        };
+
+        // =================================================================
+        // --- 💾 TẢI DỮ LIỆU & RENDER UI ---
+        // =================================================================
+
+        /**
+        * Tải và hiển thị dữ liệu cho toàn bộ dashboard
+        */
+        async function loadData() {
+            if (!CURRENT_USER_ID) {
+                handleLogout();
+                return;
+            }
+
+            document.getElementById('loading-indicator').classList.remove('hidden');
+
+            try {
+                // 1. Tải Thông tin Cơ bản
+                const userInfo = await fetchApiData('/profile/info');
+                updateProfileInfo(userInfo);
+                renderAuthStatus(true, userInfo);
+
+                // 2. Tải Lộ Trình Di Sản
+                const legacyResponse = await fetchApiData('/profile/legacy');
+                renderLegacyTimeline(legacyResponse);
+
+                // 3. Tải Thành Tựu & Bằng Cấp
+                const achievementsResponse = await fetchApiData('/profile/achievements');
+                renderAchievements(achievementsResponse);
+
+                // 4. Tải Tài Sản Số
+                const assetsResponse = await fetchApiData('/assets/digital');
+                renderAssets(assetsResponse);
+
+                // 5. Tải Lộ Trình Sức Khỏe (Cả 2 tabs)
+                const healthResponse = await fetchApiData('/health/timeline');
+                renderHealthTimeline(healthResponse);
+
+                const reminderResponse = await fetchApiData('/health/reminder');
+                globalMedicationReminders = reminderResponse; // Tải vào biến toàn cục
+                renderReminders(globalMedicationReminders);
+
+                // ** KHỞI TẠO 3D SCENE **
+                // (Chỉ tải 3D nếu container tồn tại VÀ chưa được khởi tạo)
+                if (document.getElementById('three-container') && !renderer) {
+                    // initThreeScene(); // Tạm thời tắt, chỉ init khi vào tab 3D
+                    console.log("3D Scene Sẵn sàng, sẽ khởi tạo khi vào tab.");
+                }
+
+                // Bắt đầu các tiến trình nền (Thuốc, 3D)
+                startBackgroundProcesses();
+
+            } catch (error) {
+                showTempMessage(`Lỗi tải dữ liệu. Hãy kiểm tra Backend FastAPI (Lỗi: ${error.message})`, 'red');
+            } finally {
+                document.getElementById('loading-indicator').classList.add('hidden');
+            }
+        }
+
+        // --- RENDER FUNCTIONS ---
+        let timelineObserver = null;
+        let healthTimelineObserver = null;
+
+        function updateProfileInfo(data) {
+            const fullNameElement = document.getElementById('user-full-name');
+            if (fullNameElement) fullNameElement.textContent = data.full_name || 'Người Dùng Mặc Định';
+            const walletElement = document.getElementById('user-wallet-address');
+            if (walletElement) walletElement.textContent = data.username || 'N/A';
+            const bioElement = document.getElementById('user-bio');
+            if (bioElement) {
+                bioElement.textContent = data.bio || "Ông Hoàng Nguyễn Minh Phước là một nhân vật tiêu biểu cho thế hệ những người con Việt Nam vươn ra thế giới để học hỏi và trở về xây dựng đất nước. Sự nghiệp của ông là một hành trình kết hợp giữa tri thức hàn lâm xuất sắc và ứng dụng công nghệ để giải quyết các vấn đề xã hội, đỉnh cao là dự án nhân văn 'Vòng Tay Hồi Ức' dành cho cộng đồng người cao tuổi mắc bệnh Alzheimer.";
+                bioElement.className = data.bio
+                    ? "text-slate-300 leading-relaxed border-l-4 border-amber-500 pl-4"
+                    : "text-slate-400 leading-relaxed border-l-4 border-amber-500 pl-4 italic";
+            }
+            const userIdDisplay = document.getElementById('user-id-display');
+            if (userIdDisplay) userIdDisplay.textContent = `UID: ${CURRENT_USER_ID}`;
+        }
+
+        function renderLegacyTimeline(data) {
+            const container = document.getElementById('legacy-timeline-container');
+            if (data.length === 0) {
+                container.innerHTML = `<p class="text-slate-400 italic mt-4">Không có cột mốc Di sản nào được tìm thấy. Hãy thêm cái đầu tiên!</p>`;
+                return;
+            }
+            container.innerHTML = data.map(item => `
+                <div class="timeline-item timeline-item-inner relative bg-slate-800 p-4 rounded-xl shadow-lg border border-slate-700">
+                    <span class="absolute -left-2 top-0 bg-blue-600 text-xs font-bold px-2 py-0.5 rounded-br-lg rounded-tl-lg text-white">${item.year}</span>
+                    <h3 class="text-lg font-bold text-blue-500 mt-2">${item.title}</h3>
+                    <p class="text-sm text-slate-400 mb-2">${item.location}</p>
+                    <p class="text-slate-300">${item.detail}</p>
+                </div>
+            `).join('');
+
+            const timelineScrollContainer = container.parentElement;
+            if (timelineScrollContainer) {
+                if (!timelineObserver) {
+                    timelineObserver = new IntersectionObserver((entries, observer) => {
+                        entries.forEach(entry => {
+                            if (entry.isIntersecting) {
+                                entry.target.classList.add('is-visible');
+                                observer.unobserve(entry.target);
+                            }
+                        });
+                    }, {
+                        root: timelineScrollContainer,
+                        rootMargin: '0px 0px -40px 0px',
+                        threshold: 0.01
+                    });
+                }
+                container.querySelectorAll('.timeline-item-inner').forEach(item => {
+                    timelineObserver.observe(item);
+                });
+            }
+        }
+
+        function renderAchievements(data) {
+            const container = document.getElementById('achievements-container');
+            if (data.length === 0) {
+                container.innerHTML = `<p class="text-slate-400 italic mt-4 col-span-2">Không có Thành tựu/Bằng cấp nào được tìm thấy.</p>`;
+                return;
+            }
+            container.innerHTML = data.map(item => `
+                <div class="bg-slate-800 p-4 rounded-lg shadow-md flex space-x-4 items-center border border-slate-700">
+                    <img src="${item.image || 'https://placehold.co/100x70/3b82f6/FFFFFF?text=Cert'}" alt="${item.title}" class="w-16 h-12 rounded-md object-cover" onerror="this.onerror=null;this.src='https://placehold.co/100x70/3b82f6/FFFFFF?text=Cert';">
+                    <div>
+                        <p class="text-sm font-semibold text-slate-100">${item.title}</p>
+                        <p class="text-xs text-slate-400">${item.institution} (${item.year})</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderAssets(data) {
+            const container = document.getElementById('assets-container');
+            if (data.length === 0) {
+                container.innerHTML = `<p class="text-slate-400 italic mt-4 col-span-3">Không có Tài sản số nào được tìm thấy. Hãy thêm dữ liệu quan trọng!</p>`;
+                return;
+            }
+            container.innerHTML = data.map(item => {
+                let iconName;
+                if (item.type === 'Crypto') iconName = 'wallet';
+                else if (item.type === 'Dev') iconName = 'code';
+                else if (item.type === 'Game') iconName = 'gamepad';
+                else iconName = 'lock';
+
+                return `
+                    <div class="bg-slate-800 p-6 rounded-xl shadow-lg border border-slate-700">
+                        <i data-lucide="${iconName}" class="w-8 h-8 text-green-500 mb-3"></i>
+                        <h3 class="text-xl font-bold mb-1 text-slate-100">${item.name}</h3>
+                        <p class="text-sm text-slate-400">Cấp độ: <span class="text-amber-500 font-bold">${item.level}</span> | Loại: ${item.type}</p>
+                        <p class="text-slate-300 mt-2">Tài khoản: <span class="truncate">${item.account}</span></p>
+                        <button onclick="showAssetDetail('${item.name}', '${item.account}', '${item.password}')" class="text-xs text-blue-500 mt-3 hover:underline font-medium">Xem Chi tiết & Mật khẩu</button>
+                    </div>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        function showAssetDetail(name, account, password) {
+            const content = `
+                <div class="space-y-4">
+                    <div class="bg-red-900/50 p-3 rounded-lg border border-red-800">
+                        <p class="text-sm font-bold text-red-300 flex items-center">
+                            <i data-lucide="shield-alert" class="w-5 h-5 mr-2"></i>
+                            CẢNH BÁO: Dữ liệu nhạy cảm được khóa.
+                        </p>
+                        <p class="text-xs text-red-400 mt-1">Thông tin này được bảo mật cao và KHÔNG thể chỉnh sửa sau khi lưu.</p>
+                    </div>
+                    <p class="text-slate-300"><span class="font-semibold text-blue-400">Tên:</span> ${name}</p>
+                    <p class="text-slate-300"><span class="font-semibold text-blue-400">Tài Khoản/Địa chỉ:</span> ${account}</p>
+                    <p class="text-slate-300"><span class="font-semibold text-blue-400">Mật Khẩu/Seed Phrase:</span> <span class="font-mono text-amber-500">${password}</span></p>
+                </div>
+            `;
+            openModal("Chi Tiết Tài Sản Số", content);
+            lucide.createIcons();
+        }
+
+        function renderHealthTimeline(data) {
+            const container = document.getElementById('health-timeline-container');
+            if (data.length === 0) {
+                container.innerHTML = `<p class="text-slate-400 italic mt-4">Không có sự kiện Sức khỏe nào được tìm thấy. Hãy thêm dữ liệu y tế của bạn.</p>`;
+                return;
+            }
+
+            const validRates = data.map(item => parseInt(item.heartRate)).filter(rate => !isNaN(rate));
+            const avgRate = validRates.length > 0 ? Math.round(validRates.reduce((a, b) => a + b, 0) / validRates.length) : 65;
+
+            baseHeartRate = avgRate;
+            // document.getElementById('avg-heart-rate').innerHTML = `${avgRate} <span class="text-lg font-normal">bpm</span>`;
+
+            container.innerHTML = data.map(item => `
+                <div class="timeline-item timeline-item-inner relative bg-slate-800 p-4 rounded-xl shadow-lg border border-slate-700">
+                    <span class="absolute -left-2 top-0 bg-red-600 text-xs font-bold px-2 py-0.5 rounded-br-lg rounded-tl-lg text-white">${item.date}</span>
+                    <h3 class="text-lg font-bold text-red-500 mt-2">${item.title}</h3>
+                    <p class="text-sm text-slate-400 mb-2">Nhịp tim tối đa: ${item.heartRate || 'N/A'} bpm</p>
+                    <p class="text-slate-300">${item.detail}</p>
+                </div>
+            `).join('');
+
+            const healthScrollContainer = container.parentElement;
+            if (healthScrollContainer) {
+                if (!healthTimelineObserver) {
+                    healthTimelineObserver = new IntersectionObserver((entries, observer) => {
+                        entries.forEach(entry => {
+                            if (entry.isIntersecting) {
+                                entry.target.classList.add('is-visible');
+                                observer.unobserve(entry.target);
+                            }
+                        });
+                    }, {
+                        root: healthScrollContainer,
+                        rootMargin: '0px 0px -40px 0px',
+                        threshold: 0.01
+                    });
+                }
+                container.querySelectorAll('.timeline-item-inner').forEach(item => {
+                    healthTimelineObserver.observe(item);
+                });
+            }
+        }
+
+        function renderReminders(data) {
+            const container = document.getElementById('medication-reminder-container');
+            if (data.length === 0) {
+                container.innerHTML = `<p class="text-slate-400 italic col-span-2">Không có lời nhắc uống thuốc nào được tìm thấy. Hãy thiết lập!</p>`;
+                return;
+            }
+
+            container.innerHTML = data.map(item => `
+                <div class="bg-red-900/40 p-4 rounded-xl shadow-md border border-red-800">
+                    <div class="flex items-center justify-between mb-2">
+                        <h3 class="text-lg font-bold text-red-400 flex items-center">
+                             <i data-lucide="pill" class="w-5 h-5 mr-2"></i> ${item.medicationName}
+                        </h3>
+                        <span class="text-sm font-semibold text-white bg-red-600 px-2 py-0.5 rounded-full">${item.timeOfDay}</span>
+                    </div>
+                    <p class="text-sm text-slate-300">Liều lượng: ${item.dosage}</p>
+                    <p class="text-sm text-slate-300">Tần suất: ${item.frequency}</p>
+                    <p class="text-xs text-slate-400 mt-2">Hiệu lực: ${item.startDate} - ${item.endDate || 'Vô thời hạn'}</p>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        // --- KIỂM TRA NHẮC THUỐC ---
+        let remindedToday = {}; // Lưu trữ { "HH:MM": "YYYY-MM-DD" }
+
+        function checkMedicationReminders() {
+            if (!CURRENT_USER_ID || !globalMedicationReminders || globalMedicationReminders.length === 0) return;
+
+            const now = new Date();
+            const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+            const todayStr = now.toISOString().split('T')[0]; // YYYY-MM-DD
+
+            // console.log(`[Medication Check] Time: ${currentTimeStr}`); // Debug
+
+            globalMedicationReminders.forEach(reminder => {
+                const timeMatches = reminder.timeOfDay && reminder.timeOfDay.startsWith(currentTimeStr);
+                const notRemindedToday = remindedToday[currentTimeStr] !== todayStr;
+
+                if (timeMatches && notRemindedToday) {
+                    console.log(`[Medication Reminder] Triggering for ${reminder.medicationName} at ${reminder.timeOfDay}`);
+
+                    // 1. Hiển thị Popup
+                    showStackingAlert(
+                        'Nhắc Nhở Uống Thuốc!',
+                        `Đã đến giờ uống thuốc: <strong>${reminder.medicationName}</strong> (Liều lượng: ${reminder.dosage}).`,
+                        'amber',
+                        null // Không cần clear-type
+                    );
+
+                    // 2. Gọi Webhook (Fire-and-Forget)
+                    triggerMedicationWebhook(reminder);
+
+                    // 3. Đánh dấu đã nhắc
+                    remindedToday[currentTimeStr] = todayStr;
+                }
+            });
+        }
+
+        /** MỚI: Gọi Webhook nhắc thuốc (Fire-and-Forget) */
+        async function triggerMedicationWebhook(reminder) {
+            const webhookUrl = 'https://workflow.emg.edu.vn:5678/webhook/medi';
+            const payload = {
+                ten_thuoc: reminder.medicationName,
+                lieu_luong: reminder.dosage,
+                thoi_gian_nhac: reminder.timeOfDay,
+                thoi_gian_goi_api: new Date().toISOString()
+            };
+
+            console.log('[Webhook] Attempting to call:', webhookUrl, 'with payload:', payload);
+
+            try {
+                const response = await fetch(webhookUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    console.error(`[Webhook] Call failed: ${response.status}`, await response.text());
+                } else {
+                    console.log('[Webhook] Call successful.');
+                }
+            } catch (error) {
+                console.error('[Webhook] Call failed with error:', error);
+            }
+        }
+
+        // =================================================================
+        // --- ⚙️ MODAL & FORM LOGIC ---
+        // =================================================================
+
+        const appModal = document.getElementById('app-modal');
+        let isLoginModalActive = false; // Biến cờ cho modal login
+
+        function openModal(title, contentHTML, isClosable = true) {
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-body').innerHTML = contentHTML;
+
+            const closeButton = document.querySelector('#modal-content-wrapper button[onclick="closeModal()"]');
+
+            if (isClosable) {
+                isLoginModalActive = false;
+                if (closeButton) closeButton.classList.remove('hidden');
+                appModal.onclick = function (e) {
+                    if (e.target === appModal) {
+                        closeModal();
+                    }
+                };
+            } else {
+                isLoginModalActive = true;
+                if (closeButton) closeButton.classList.add('hidden');
+                appModal.onclick = null;
+            }
+
+            appModal.classList.add('open');
+            lucide.createIcons();
+        }
+
+        function closeModal(forceClose = false) {
+            if (isLoginModalActive && !forceClose) {
+                return; // Không cho đóng modal login
+            }
+            appModal.classList.remove('open');
+            document.getElementById('modal-body').innerHTML = '';
+            isLoginModalActive = false;
+        }
+
+        function generateFormHTML(type) {
+            const formMap = {
+                legacy: [
+                    { name: 'year', label: 'Năm/Ngày (VD: 2013)', type: 'text', placeholder: '2013' },
+                    { name: 'title', label: 'Tiêu đề cột mốc', type: 'text', placeholder: 'Kiếm ra đồng tiền đầu tiên' },
+                    { name: 'location', label: 'Vị trí/Nơi xảy ra', type: 'text', placeholder: 'Chợ địa phương' },
+                    { name: 'detail', label: 'Chi tiết sự kiện', type: 'textarea', placeholder: 'Bán tranh vẽ thủ công...' },
+                ],
+                health: [
+                    { name: 'date', label: 'Ngày (YYYY-MM-DD)', type: 'date', placeholder: 'YYYY-MM-DD' },
+                    { name: 'title', label: 'Tiêu đề sự kiện sức khỏe', type: 'text', placeholder: 'Phẫu thuật cấp cứu' },
+                    { name: 'location', label: 'Vị trí/Bệnh viện', type: 'text', placeholder: 'Bệnh viện Bạch Mai' },
+                    { name: 'heart_rate', label: 'Chỉ số liên quan (VD: Nhịp tim)', type: 'number', placeholder: '70 (bpm)' },
+                    { name: 'detail', label: 'Chi tiết sự kiện', type: 'textarea', placeholder: 'Mô tả quá trình hồi phục...' },
+                ],
+                achievement: [
+                    { name: 'year', label: 'Năm Đạt Được', type: 'text', placeholder: '2025' },
+                    { name: 'title', label: 'Tên Thành Tựu/Bằng Cấp', type: 'text', placeholder: 'Kỹ Sư Phần Mềm' },
+                    { name: 'institution', label: 'Tổ Chức Cấp', type: 'text', placeholder: 'ĐH Bách Khoa HN' },
+                    { name: 'type', label: 'Phân loại', type: 'select', options: ['Bằng Cấp', 'Thành Tựu', 'Chứng Chỉ'] },
+                    { name: 'image_url', label: 'Tải lên Ảnh/Chứng chỉ', type: 'file', placeholder: 'Chọn tệp ảnh (.png, .jpg)',data_format: 'upload_link' },
+                ],
+                asset: [
+                    { name: 'name', label: 'Tên Tài Sản (VD: Ví Crypto)', type: 'text', placeholder: 'Ví Tiền Điện Tử' },
+                    { name: 'level', label: 'Cấp độ Quan trọng (1-5)', type: 'number', placeholder: '5' },
+                    { name: 'account', label: 'Tài khoản/Địa chỉ', type: 'text', placeholder: '0x123...abc' },
+                    { name: 'password', label: 'Mật khẩu/Seed Phrase', type: 'text', placeholder: 'Cần bảo mật' }, // API dùng private_key
+                    { name: 'type', label: 'Loại tài sản', type: 'select', options: ['Crypto', 'Game', 'Social', 'Dev', 'Other'] },
+                ],
+                reminder: [
+                    { name: 'medication_name', label: 'Tên Thuốc/Liều Thuốc', type: 'text', placeholder: 'Thuốc bổ tim mạch' },
+                    { name: 'dosage', label: 'Liều Lượng', type: 'text', placeholder: '1 viên' },
+                    { name: 'time_of_day', label: 'Giờ Nhắc Nhở (HH:MM)', type: 'time', placeholder: '08:00' },
+                    { name: 'frequency', label: 'Tần Suất', type: 'select', options: ['Hàng ngày', 'Hai lần/ngày', 'Sáng', 'Tối', 'Tùy chỉnh'] },
+                    { name: 'start_date', label: 'Ngày Bắt Đầu', type: 'date', placeholder: 'YYYY-MM-DD' },
+                    { name: 'end_date', label: 'Ngày Kết Thúc (Tùy chọn)', type: 'date', placeholder: 'YYYY-MM-DD', required: false },
+                ]
+            };
+
+            const fields = formMap[type] || [];
+            let html = `<form id="data-form" data-type="${type}" onsubmit="handleFormSubmission(event)">`;
+
+            if (type === 'asset') {
+                html += `<div class="bg-red-900/50 p-3 rounded-lg border border-red-800 mb-4">
+                            <p class="text-sm font-bold text-red-300 flex items-center">
+                                <i data-lucide="shield-alert" class="w-5 h-5 mr-2"></i>
+                                CẢNH BÁO: Dữ liệu này được lưu vĩnh viễn và không thể chỉnh sửa!
+                            </p>
+                        </div>`;
+            }
+
+            fields.forEach(field => {
+                const inputName = (type === 'asset' && field.name === 'password') ? 'private_key' : field.name;
+                const required = field.required !== false ? 'required' : '';
+
+                html += `<div class="mb-4">
+                    <label class="block text-sm font-medium mb-1 text-slate-300">${field.label}:</label>`;
+
+                if (field.type === 'textarea') {
+                    html += `<textarea name="${inputName}" placeholder="${field.placeholder}" ${required} class="w-full p-2"></textarea>`;
+                } else if (field.type === 'select') {
+                    html += `<select name="${inputName}" ${required} class="w-full p-2">`;
+                    field.options.forEach(option => {
+                        html += `<option value="${option}">${option}</option>`;
+                    });
+                    html += `</select>`;
+                } else {
+                    html += `<input type="${field.type}" name="${inputName}" placeholder="${field.placeholder || ''}" ${required} class="w-full p-2">`;
+                }
+                html += `</div>`;
+            });
+
+            html += `<div class="flex justify-end pt-4 border-t border-slate-700">
+                <button type="button" onclick="closeModal()" class="bg-slate-600 hover:bg-slate-500 text-slate-100 font-medium py-2 px-4 rounded-lg mr-2 transition">Hủy</button>
+                <button type="submit" class="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition shadow-md">Lưu</button>
+            </div></form>`;
+            lucide.createIcons();
+            return html;
+        }
+
+        // --- EVENT HANDLERS API THÊM (POST) ---
+
+        // Mở Modal (Popup) cho việc thêm data
+        document.querySelectorAll('.add-button').forEach(button => {
+            button.addEventListener('click', function () {
+                if (!CURRENT_USER_ID) {
+                    showTempMessage("Vui lòng đăng nhập để thêm dữ liệu.", 'red');
+                    openModal('Đăng Nhập/Đăng Ký', generateAuthFormHTML('login'), false);
+                    return;
+                }
+
+                const type = this.getAttribute('data-form-type');
+                const title = this.getAttribute('data-modal-title');
+                const formHTML = generateFormHTML(type);
+                openModal(title, formHTML);
+            });
+        });
+
+        // Xử lý nộp form
+        window.handleFormSubmission = async function (event) {
+            event.preventDefault();
+            const form = event.target;
+            const type = form.getAttribute('data-type');
+
+            const formData = new FormData(form);
+            const data = {};
+            for (let [key, value] of formData.entries()) {
+                if (key === 'level' || key === 'heart_rate') {
+                    data[key] = parseInt(value);
+                } else if (key === 'end_date' && value === '') {
+                    data[key] = null;
+                } else {
+                    data[key] = value;
+                }
+            }
+
+            closeModal(true);
+
+            const endpointMap = {
+                legacy: '/profile/legacy',
+                achievement: '/profile/achievements',
+                health: '/health/timeline',
+                asset: '/assets/digital',
+                reminder: '/health/reminder'
+            };
+            const endpoint = endpointMap[type];
+
+            if (endpoint) {
+                showTempMessage(`Đang lưu trữ di sản ${type}...`, 'yellow');
+
+                if (type === 'achievement') {
+                    const fileInput = document.querySelector('input[name="image_url"][type="file"]');
+                    
+                    if (fileInput && fileInput.files.length > 0) {
+                        // Nếu có file, gửi TÊN FILE (giả lập link)
+                        data.image_url = fileInput.files[0].name;
+                    } else if (fileInput && !data.image_url) {
+                            // Nếu không có file được chọn và giá trị là rỗng, gán giá trị fake
+                            data.image_url = "proof_document.png";
+                        }
+                }
+
+                try {
+                    const response = await fetchApiData(endpoint, 'POST', data);
+
+                    if (response.success) {
+                        showTempMessage(`Đã lưu ${type} thành công! Đang tải lại dữ liệu...`, 'green');
+                        // Tải lại section hiện tại
+                        await loadSectionData(document.querySelector('.sidebar-link.active').getAttribute('data-section'));
+
+                        if (type === 'reminder') {
+                            switchHealthTab('reminder', false);
+                        }
+                    } else {
+                        showTempMessage(`Lưu ${type} thất bại. Vui lòng thử lại.`, 'red');
+                    }
+                } catch (error) {
+                    showTempMessage(`Lưu ${type} thất bại: ${error.message}`, 'red');
+                }
+            }
+        };
+
+        // Hàm hiển thị thông báo tạm thời
+        function showTempMessage(message, color) {
+            const container = document.getElementById('content-container');
+            const msgElement = document.createElement('div');
+            let bgColor = 'bg-yellow-500';
+            if (color === 'green') bgColor = 'bg-green-500';
+            if (color === 'red') bgColor = 'bg-red-500';
+
+            msgElement.className = `fixed top-5 right-4 p-4 rounded-lg shadow-xl text-white font-semibold z-[70] transition-opacity duration-300 ${bgColor}`;
+            msgElement.textContent = message;
+            document.body.appendChild(msgElement);
+
+            setTimeout(() => {
+                msgElement.style.opacity = '0';
+                setTimeout(() => msgElement.remove(), 300);
+            }, 3000);
+        }
+
+        window.switchHealthTab = function (tabId, reloadData = true) {
+            currentHealthTab = tabId;
+            const tabs = {
+                timeline: document.getElementById('health-timeline-content'),
+                reminder: document.getElementById('health-reminder-content')
+            };
+            const tabButtons = {
+                timeline: document.getElementById('tab-timeline'),
+                reminder: document.getElementById('tab-reminder')
+            };
+
+            for (const id in tabs) {
+                if (id === tabId) {
+                    tabs[id].classList.remove('hidden');
+                    tabButtons[id].classList.add('text-red-500', 'border-red-500');
+                    tabButtons[id].classList.remove('text-slate-400', 'border-transparent', 'hover:text-red-500', 'hover:border-red-500');
+                } else {
+                    tabs[id].classList.add('hidden');
+                    tabButtons[id].classList.add('text-slate-400', 'border-transparent', 'hover:text-red-500', 'hover:border-red-500');
+                    tabButtons[id].classList.remove('text-red-500', 'border-red-500');
+                }
+            }
+
+            lucide.createIcons();
+
+            if (reloadData && CURRENT_USER_ID) {
+                loadSectionData('health');
+            }
+        };
+
+        // --- HÀM TẢI DỮ LIỆU RIÊNG CHO MỘT SECTION ---
+        async function loadSectionData(sectionId) {
+            if (!CURRENT_USER_ID) return;
+
+            const indicator = document.getElementById('loading-indicator');
+            indicator.classList.remove('hidden');
+
+            try {
+                switch (sectionId) {
+                    case 'profile':
+                        const userInfo = await fetchApiData('/profile/info');
+                        updateProfileInfo(userInfo);
+                        renderAuthStatus(true, userInfo);
+
+                        const legacyResponse = await fetchApiData('/profile/legacy');
+                        renderLegacyTimeline(legacyResponse);
+
+                        const achievementsResponse = await fetchApiData('/profile/achievements');
+                        renderAchievements(achievementsResponse);
+                        break;
+                    case 'assets':
+                        const assetsResponse = await fetchApiData('/assets/digital');
+                        renderAssets(assetsResponse);
+                        break;
+                    case 'health':
+                        const healthResponse = await fetchApiData('/health/timeline');
+                        renderHealthTimeline(healthResponse); // Tải lịch sử & tính baseHeartRate
+
+                        const reminderResponse = await fetchApiData('/health/reminder');
+                        globalMedicationReminders = reminderResponse;
+                        renderReminders(globalMedicationReminders);
+                        
+                        // [KHẮC PHỤC LỖI HIỂN THỊ CHẬM]: Gọi API cập nhật Real-time ngay lập tức
+                        await fetchRealtimeStatus();
+                        break;
+                    case '3d-model':
+                        // Khởi tạo 3D scene nếu chưa được khởi tạo
+                        if (!renderer) {
+                            initThreeScene();
+                        }
+                        break;
+                    case 'safe-zone':
+                        // Đã được xử lý bởi `switchSection`
+                        break;
+                }
+            } catch (error) {
+                if (error.message.includes("chưa đăng nhập")) return;
+                showTempMessage(`Lỗi tải dữ liệu ${sectionId}: ${error.message}`, 'red');
+            } finally {
+                indicator.classList.add('hidden');
+            }
+        }
+
+        // =================================================================
+        // --- 🚀 UI Initialization & Navigation ---
+        // =================================================================
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+
+            // Hàm chuyển đổi Section
+            const contentSections = document.querySelectorAll('.content-section');
+            const navLinks = document.querySelectorAll('.sidebar-link');
+            const currentTitle = document.getElementById('current-section-title');
+
+            // *** CẬP NHẬT: Thêm Safe Zone ***
+            const sectionTitles = {
+                profile: 'Hồ Sơ Cá Nhân',
+                assets: 'Tài Sản Số',
+                health: 'Lộ Trình Sức Khỏe',
+                '3d-model': 'Mô Hình Nhà & Người',
+                'safe-zone': 'Giám Sát Safe Zone' // Thêm title
+            };
+
+            /**
+             * *** (ĐÃ NÂNG CẤP) *** Chuyển đổi giữa các Section
+             * @param {string} sectionId - ID của section (profile, assets, safe-zone, v.v.)
+             */
+            window.switchSection = (sectionId) => {
+
+                // *** MỚI: Dừng Safe Zone nếu đang chạy ***
+                // (Để tắt camera/mic khi chuyển sang tab khác)
+                if (safeZoneStream) {
+                    stopSafeZone();
+                }
+
+                // Ẩn tất cả, chỉ hiện section được chọn
+                contentSections.forEach(section => {
+                    section.classList.remove('content-section-active');
+                    if (section.id === sectionId) {
+                        section.classList.remove('hidden');
+                        section.classList.add('content-section-active');
+                    } else {
+                        section.classList.add('hidden');
+                    }
+                });
+
+                // Cập nhật link active
+                navLinks.forEach(link => {
+                    link.classList.toggle('active', link.getAttribute('data-section') === sectionId);
+                });
+
+                currentTitle.textContent = sectionTitles[sectionId] || '';
+
+                // TẢI DỮ LIỆU hoặc KHỞI TẠO
+                if (CURRENT_USER_ID) {
+
+                    // *** MỚI: Xử lý riêng cho Safe Zone ***
+                    if (sectionId === 'safe-zone') {
+                        // Chờ 1 chút để section hiển thị rồi mới bật camera
+                        requestAnimationFrame(() => {
+                            initSafeZone();
+                        });
+                    } else {
+                        // Tải dữ liệu cho các section khác
+                        loadSectionData(sectionId);
+                    }
+                }
+
+                // XỬ LÝ RIÊNG CHO 3D MODEL
+                if (sectionId === '3d-model') {
+                    requestAnimationFrame(() => {
+                        const container = document.getElementById('three-container');
+                        if (container && container.offsetParent !== null) {
+                            if (!renderer) {
+                                console.log("[switchSection] Khởi tạo 3D scene...");
+                                initThreeScene();
+                            } else {
+                                console.log("[switchSection] Cập nhật kích thước 3D scene...");
+                                onWindowResize();
+                            }
+                        } else {
+                            console.warn("[switchSection] Container 3D chưa hiển thị trong requestAnimationFrame.");
+                        }
+                    });
+                }
+            };
+
+            // Sidebar & Mobile logic
+            const sidebar = document.getElementById('sidebar');
+            const openBtn = document.getElementById('open-sidebar-btn');
+            const closeBtn = document.getElementById('close-sidebar-btn');
+
+            const toggleSidebar = (isOpen) => {
+                sidebar.classList.toggle('-translate-x-full', !isOpen);
+            };
+
+            if (openBtn) openBtn.addEventListener('click', () => toggleSidebar(true));
+            if (closeBtn) closeBtn.addEventListener('click', () => toggleSidebar(false));
+
+            navLinks.forEach(link => {
+                link.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    const sectionId = link.getAttribute('data-section');
+                    switchSection(sectionId);
+
+                    if (window.innerWidth < 768) {
+                        toggleSidebar(false);
+                    }
+                });
+            });
+
+            // --- KHỞI TẠO: KIỂM TRA LOGIN ---
+            const dashboardWrapper = document.getElementById('main-dashboard-wrapper');
+            CURRENT_USER_ID = localStorage.getItem(USER_ID_KEY) || ''; // Lấy ID
+
+            if (CURRENT_USER_ID) {
+                // Đã đăng nhập
+                dashboardWrapper.classList.remove('hidden');
+
+                renderAuthStatus(true, { full_name: 'Đang tải...', username: 'Đang tải...' });
+
+                // Luôn hiển thị Profile khi khởi tạo
+                const initialSectionId = 'profile';
+                contentSections.forEach(section => {
+                    section.classList.add('hidden');
+                });
+                document.getElementById(initialSectionId).classList.remove('hidden');
+                document.getElementById(initialSectionId).classList.add('content-section-active');
+
+                // Tải dữ liệu chính
+                loadData();
+
+            } else {
+                // Chưa đăng nhập
+                dashboardWrapper.classList.add('hidden');
+                renderAuthStatus(false);
+                openModal('Đăng Nhập/Đăng Ký', generateAuthFormHTML('login'), false);
+            }
+
+            // Đảm bảo tab Health mặc định là Timeline
+            if (document.getElementById('health-reminder-content')) {
+                switchHealthTab('timeline', false);
+            }
+        });
+    </script>
+</body>
+
+</html>

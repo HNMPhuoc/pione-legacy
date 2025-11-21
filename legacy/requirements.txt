@@ -3,9 +3,11 @@ uvicorn
 psycopg2-binary
 pydantic
 
-lap
+
 websockets
 ultralytics
 Pillow
 opencv-python-headless
 numpy
+lap
+requests

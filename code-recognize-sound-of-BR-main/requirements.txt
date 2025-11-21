@@ -1,0 +1,13 @@
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.6
+python-multipart>=0.0.9
+
+tensorflow
+tensorflow-hub>=0.16.1
+tf-keras
+
+librosa>=0.10.2
+soundfile>=0.12.1
+
+numpy<2.0
+scipy>=1.13.1

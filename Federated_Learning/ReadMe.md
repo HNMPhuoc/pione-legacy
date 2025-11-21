@@ -1,0 +1,10 @@
+Deploying contracts with the account: 0x7e2FB409CEe4Fc7C9ba7aaaEd133f134B48D2daE
+Account balance: 684896250643642153
+Network: pioneZero
+Deploying VisionMateLedger...
+VisionMateLedger deployed to: 0xdA83E336CDB2A7e68CCFB7a01DCC5A85eE3382d8
+Transaction hash: 0x06255e8596baedcd442b4c3f2fbf16fe3169f3eada364bac412b7e106f5f3bca
+EXPLORER_API_KEY not found. Skipping verification.
+Deployment completed!
+VisionMateLedger Contract Address: 0xdA83E336CDB2A7e68CCFB7a01DCC5A85eE3382d8
+Owner: 0x7e2FB409CEe4Fc7C9ba7aaaEd133f134B48D2daE

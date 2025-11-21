@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vòng Tay Hồi Ức - Federated Learning</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Roboto+Mono:wght@400;600&display=swap');
+
+        body {
+            background-color: #0f172a;
+            color: #e2e8f0;
+            font-family: 'Roboto Mono', monospace;
+            background-image: radial-gradient(circle at 50% 50%, #1e293b 0%, #0f172a 100%);
+            min-height: 100vh;
+        }
+        .brand-font { font-family: 'Orbitron', sans-serif; }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1e293b; }
+        ::-webkit-scrollbar-thumb { background: #3b82f6; border-radius: 4px; }
+        
+        .glass-panel {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+        }
+        .status-badge {
+            font-size: 0.75rem; padding: 0.25rem 0.5rem; border-radius: 9999px; font-weight: bold;
+        }
+        .status-online { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid #059669; }
+        .status-offline { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid #b91c1c; }
+        
+        .hash-text:hover { color: #3b82f6; cursor: pointer; }
+
+        /* Checkbox Custom */
+        .custom-checkbox {
+            appearance: none; background-color: #1e293b; margin: 0; color: currentColor;
+            width: 1.2em; height: 1.2em; border: 2px solid #3b82f6; border-radius: 0.15em;
+            display: grid; place-content: center; cursor: pointer;
+        }
+        .custom-checkbox::before {
+            content: ""; width: 0.65em; height: 0.65em; transform: scale(0);
+            transition: 120ms transform ease-in-out; box-shadow: inset 1em 1em white;
+            background-color: white; transform-origin: center;
+            clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+        }
+        .custom-checkbox:checked::before { transform: scale(1); }
+    </style>
+</head>
+<body class="p-6">
+
+    <!-- Header -->
+    <div class="max-w-7xl mx-auto mb-8 flex justify-between items-center glass-panel p-4 rounded-xl">
+        <div class="flex items-center gap-4">
+            <div class="relative w-12 h-12 bg-blue-900 rounded-full flex items-center justify-center border-2 border-blue-500 shadow-lg overflow-hidden">
+                <i class="fas fa-dna text-2xl text-blue-300"></i>
+                <div class="absolute inset-0 bg-blue-500 opacity-20 animate-pulse"></div>
+            </div>
+            <div>
+                <h1 class="text-2xl font-bold brand-font text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-cyan-300">
+                    VÒNG TAY HỒI ỨC
+                </h1>
+                <p class="text-xs text-blue-300 tracking-widest">FEDERATED LEARNING DASHBOARD</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-4">
+            <div id="connection-status" class="status-badge status-offline flex items-center gap-2">
+                <i class="fas fa-circle text-[8px]"></i>
+                <span>Mất kết nối</span>
+            </div>
+            <button onclick="fetchBlockchainData()" class="p-2 hover:bg-blue-900 rounded-lg transition" title="Tải lại từ Blockchain">
+                <i class="fas fa-sync-alt text-blue-400"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <!-- Left Panel -->
+        <div class="glass-panel rounded-xl p-6 flex flex-col gap-6 h-fit">
+            <div>
+                <h3 class="text-lg font-bold text-blue-400 mb-4 border-b border-blue-800 pb-2">
+                    <i class="fas fa-network-wired mr-2"></i>TRẠNG THÁI LEDGER
+                </h3>
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-slate-800 p-3 rounded-lg text-center border border-slate-700">
+                        <div class="text-xs text-slate-400">Tổng Đóng Góp</div>
+                        <div id="stat-total" class="text-2xl font-bold text-yellow-400">...</div>
+                    </div>
+                    <div class="bg-slate-800 p-3 rounded-lg text-center border border-slate-700">
+                        <div class="text-xs text-slate-400">Nodes Online</div>
+                        <div class="text-2xl font-bold text-green-400">1</div>
+                    </div>
+                    <div class="bg-slate-800 p-3 rounded-lg text-center border border-slate-700 col-span-2">
+                        <div class="text-xs text-slate-400 mb-1">Current Global Model (On-Chain)</div>
+                        <div id="stat-global-cid" class="text-[10px] font-mono text-blue-300 truncate px-2 py-1 bg-black/30 rounded cursor-pointer hover:text-white" title="Click to copy">
+                            Đang tải...
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Actions -->
+            <div class="bg-blue-900/30 border border-blue-500/30 p-4 rounded-xl">
+                <h4 class="text-sm font-bold text-blue-300 mb-3">QUẢN TRỊ AI</h4>
+                <p class="text-xs text-slate-400 mb-4">Chọn các đóng góp (CID) từ danh sách để thực hiện Aggregation.</p>
+                <button id="btn-merge" onclick="executeMerge()" class="w-full py-3 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-lg shadow-lg transition flex justify-center items-center gap-2">
+                    <i class="fas fa-brain"></i> KÍCH HOẠT MERGE
+                </button>
+            </div>
+
+            <!-- Logs -->
+            <div class="bg-black rounded-lg border border-slate-700 p-4 font-mono text-xs h-64 overflow-y-auto relative" id="console-log">
+                <div class="absolute top-2 right-2 text-slate-600"><i class="fas fa-terminal"></i></div>
+                <div class="text-green-500">> Dashboard initialized.</div>
+            </div>
+        </div>
+
+        <!-- Right Panel: Data List -->
+        <div class="lg:col-span-2 glass-panel rounded-xl p-6 min-h-[500px]">
+            <div class="flex justify-between items-center mb-6 border-b border-blue-800 pb-4">
+                <h3 class="text-xl font-bold text-blue-400">
+                    <i class="fas fa-cubes mr-2"></i>DANH SÁCH ĐÓNG GÓP (CONTRIBUTIONS)
+                </h3>
+                <span class="text-xs bg-slate-800 px-2 py-1 rounded text-slate-400 border border-slate-700">
+                    <i class="fas fa-link mr-1"></i> Blockchain Data (Port 3004)
+                </span>
+            </div>
+
+            <!-- Header -->
+            <div class="grid grid-cols-12 gap-4 text-xs font-bold text-slate-400 px-4 pb-2 uppercase tracking-wider">
+                <div class="col-span-1 text-center">Chọn</div>
+                <div class="col-span-2">Người gửi</div>
+                <div class="col-span-5">CID (Trọng số Model)</div>
+                <div class="col-span-3 text-center">Thời gian</div>
+                <div class="col-span-1 text-center">#</div>
+            </div>
+
+            <!-- List -->
+            <div id="contribution-list" class="space-y-2">
+                <div class="text-center py-10 text-slate-500 animate-pulse">Đang kết nối Smart Contract...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Loading -->
+    <div id="merge-modal" class="fixed inset-0 bg-black/90 z-50 hidden flex items-center justify-center backdrop-blur-sm">
+        <div class="bg-slate-900 border border-blue-500 p-8 rounded-2xl max-w-md w-full text-center relative overflow-hidden">
+            <div class="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-blue-500 to-transparent animate-[scanline_2s_infinite]"></div>
+            <i class="fas fa-cog fa-spin text-5xl text-blue-500 mb-6"></i>
+            <h2 class="text-2xl font-bold text-white mb-2 brand-font">ĐANG XỬ LÝ...</h2>
+            <p class="text-slate-400 text-sm mb-6" id="modal-text">Admin Node (3002) đang tính toán...</p>
+            <div class="bg-slate-800 rounded-full h-2 w-full overflow-hidden">
+                <div class="bg-blue-500 h-full w-1/2 animate-[pulse_1s_infinite]"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================
+        // 1. CẤU HÌNH HỆ THỐNG (HYBRID ARCHITECTURE)
+        // ============================================
+        const BLOCKCHAIN_NODE = "http://localhost:3004"; // Server JS: Đọc/Ghi Blockchain
+        const COMPUTE_NODE    = "http://localhost:3002"; // Server Python: Tính toán Merge
+
+        // DOM Elements
+        const logBox = document.getElementById('console-log');
+        const listContainer = document.getElementById('contribution-list');
+        
+        // State
+        let globalModelCid = "";
+
+        // Hàm Log
+        function log(msg, type="info") {
+            const time = new Date().toLocaleTimeString();
+            const color = type === 'error' ? 'text-red-400' : (type === 'success' ? 'text-green-400' : 'text-blue-300');
+            const div = document.createElement('div');
+            div.innerHTML = `<span class="opacity-50">[${time}]</span> <span class="${color}">${msg}</span>`;
+            logBox.appendChild(div);
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        // ============================================
+        // 2. ĐỌC DỮ LIỆU TỪ BLOCKCHAIN (PORT 3004)
+        // ============================================
+        async function fetchBlockchainData() {
+            log("Đang đồng bộ với Blockchain Node (3004)...");
+            listContainer.innerHTML = `<div class="text-center py-10 text-blue-400"><i class="fas fa-sync fa-spin mr-2"></i>Đang tải dữ liệu...</div>`;
+
+            try {
+                // 1. Lấy tổng số lượng đóng góp
+                const countRes = await fetch(`${BLOCKCHAIN_NODE}/api/contributions/count`);
+                if (!countRes.ok) throw new Error("Không kết nối được Blockchain Node");
+                const countData = await countRes.json();
+                const total = countData.count;
+                
+                document.getElementById('stat-total').innerText = total;
+                log(`Tìm thấy ${total} bản ghi trên Blockchain.`, 'success');
+                document.getElementById('connection-status').innerHTML = `<i class="fas fa-link"></i> <span>Connected (3004)</span>`;
+                document.getElementById('connection-status').className = "status-badge status-online flex items-center gap-2";
+
+                // 2. Lấy Global Model hiện tại
+                try {
+                    const globalRes = await fetch(`${BLOCKCHAIN_NODE}/api/global-model/latest`);
+                    const globalData = await globalRes.json();
+                    globalModelCid = globalData.latestGlobalModelCid || "Chưa khởi tạo";
+                    document.getElementById('stat-global-cid').innerText = globalModelCid;
+                } catch (e) { log("Không lấy được Global Model CID", 'error'); }
+
+                // 3. Lấy chi tiết từng đóng góp (Loop)
+                // Lấy tối đa 10 cái mới nhất để hiển thị
+                listContainer.innerHTML = "";
+                const start = Math.max(0, total - 10);
+                
+                if (total === 0) {
+                    listContainer.innerHTML = `<div class="text-center py-10 text-slate-600">Chưa có đóng góp nào trên Chain.</div>`;
+                    return;
+                }
+
+                // Duyệt ngược từ mới nhất
+                for (let i = total - 1; i >= start; i--) {
+                    try {
+                        const detailRes = await fetch(`${BLOCKCHAIN_NODE}/api/contributions/details/${i}`);
+                        const item = await detailRes.json();
+                        renderItem(item, i);
+                    } catch (err) {
+                        console.error(err);
+                    }
+                }
+
+            } catch (error) {
+                log(`Lỗi kết nối: ${error.message}`, 'error');
+                document.getElementById('connection-status').innerHTML = `<i class="fas fa-unlink"></i> <span>Offline</span>`;
+                document.getElementById('connection-status').className = "status-badge status-offline flex items-center gap-2";
+                listContainer.innerHTML = `<div class="text-center py-10 text-red-500">Không thể kết nối tới Blockchain Node (3004).<br>Hãy chạy: node server.js</div>`;
+            }
+        }
+
+        function renderItem(item, index) {
+            const date = new Date(item.timestamp * 1000).toLocaleString();
+            const shortCid = item.cid.substring(0, 8) + "..." + item.cid.substring(item.cid.length - 8);
+            const shortUser = item.contributor.substring(0, 6) + "..." + item.contributor.substring(38);
+            
+            // Kiểm tra xem item này có trùng với Global hiện tại không
+            const isMerged = (item.cid === globalModelCid);
+
+            const row = document.createElement('div');
+            row.className = `grid grid-cols-12 gap-4 items-center p-4 rounded-lg border transition hover:bg-slate-800/50 ${isMerged ? 'border-green-900 bg-green-900/10' : 'border-slate-800 bg-slate-900/50'}`;
+            
+            row.innerHTML = `
+                <div class="col-span-1 flex justify-center">
+                    <input type="checkbox" class="custom-checkbox select-model-cb" value="${item.cid}">
+                </div>
+                <div class="col-span-2 font-mono text-[10px] text-slate-400" title="${item.contributor}">
+                    ${shortUser}
+                </div>
+                <div class="col-span-5 font-mono text-xs truncate text-blue-400" title="${item.cid}">
+                    ${shortCid}
+                </div>
+                <div class="col-span-3 text-center text-[10px] text-slate-500">
+                    ${date}
+                </div>
+                <div class="col-span-1 text-center">
+                    ${isMerged ? '<i class="fas fa-check-circle text-green-500" title="Đã được Merge"></i>' : '<span class="w-2 h-2 rounded-full bg-yellow-500 inline-block"></span>'}
+                </div>
+            `;
+            listContainer.appendChild(row);
+        }
+
+        // ============================================
+        // 3. GỌI ADMIN PYTHON ĐỂ MERGE (PORT 3002)
+        // ============================================
+        async function executeMerge() {
+            const checkboxes = document.querySelectorAll('.select-model-cb:checked');
+            const selectedCids = Array.from(checkboxes).map(cb => cb.value);
+
+            if (selectedCids.length === 0) {
+                alert("Vui lòng chọn ít nhất 1 Model để Merge!");
+                return;
+            }
+
+            // Show loading
+            document.getElementById('merge-modal').classList.remove('hidden');
+            log(`Gửi lệnh Merge ${selectedCids.length} model tới Admin Node (3002)...`);
+
+            try {
+                // Gọi Python Server
+                const res = await fetch(`${COMPUTE_NODE}/api/merge-selected`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ cids: selectedCids })
+                });
+
+                if (!res.ok) throw new Error("Admin Node từ chối xử lý.");
+
+                const data = await res.json();
+                log("Admin Node: " + data.message, 'success');
+
+                // Tự động cập nhật lại Global Model (Bước phụ)
+                // Trong thực tế Admin Python sẽ tự gọi lại Blockchain Node
+                // Ta chờ 3 giây rồi refresh lại UI
+                document.getElementById('modal-text').innerText = "Đang cập nhật Blockchain...";
+                
+                setTimeout(() => {
+                    document.getElementById('merge-modal').classList.add('hidden');
+                    alert("Merge thành công! Hệ thống đang cập nhật Blockchain.");
+                    fetchBlockchainData(); // Reload lại danh sách
+                }, 3000);
+
+            } catch (error) {
+                document.getElementById('merge-modal').classList.add('hidden');
+                alert("Lỗi: " + error.message + "\nHãy chắc chắn Admin.py (3002) đang chạy.");
+                log("Lỗi Merge: " + error.message, 'error');
+            }
+        }
+
+        // Auto run
+        window.onload = () => {
+            log("Khởi động Dashboard...");
+            fetchBlockchainData();
+        };
+    </script>
+</body>
+</html>

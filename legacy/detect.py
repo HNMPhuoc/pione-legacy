@@ -135,4 +135,4 @@ if __name__ == "__main__":
     # Chạy server FastAPI
     # reload=True sẽ tự động khởi động lại server khi bạn sửa code
     # Đổi tên file "tracking_server:app" nếu bạn lưu file với tên khác
-    uvicorn.run("detect:app", host="0.0.0.0", port=port, reload=True)
+    uvicorn.run("tracking_server:app", host="0.0.0.0", port=port, reload=True)

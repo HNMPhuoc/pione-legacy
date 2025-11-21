@@ -14,9 +14,9 @@ from models import (
 )
 
 # --- CẤU HÌNH DATABASE ---
-DB_NAME = os.getenv("DB_NAME", "thien-pione")
+DB_NAME = os.getenv("DB_NAME", "pione")
 DB_USER = os.getenv("DB_USER", "postgres")
-DB_PASSWORD = os.getenv("DB_PASSWORD", "123456")
+DB_PASSWORD = os.getenv("DB_PASSWORD", "")
 DB_HOST = os.getenv("DB_HOST", "localhost")
 DB_PORT = os.getenv("DB_PORT", "5432")
 
@@ -135,7 +135,7 @@ def get_user_info(user_id: uuid.UUID = Depends(get_current_user_id)):
             """, (str(user_id),)) 
             user = cur.fetchone()
             if not user:
-                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Người dùng không tồn tại")
+                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Người dùng không tồn tại")
             columns = ['username', 'full_name', 'avatar_url', 'bio']
             return dict(zip(columns, user))
     finally:
